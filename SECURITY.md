@@ -28,25 +28,33 @@ Worth knowing before you decide whether something is in scope.
   of its last request.
 - It hears each turn start, of which it uses only whether the turn is the main
   conversation's or a subagent's. It does not read the prompt.
-- It keeps the task list, the agent list and whether the task list was left by
-  an earlier turn in the session's state, in memory, and draws the two lists as
-  text above the prompt.
+- It reads the result of each Bash call: whether the command went to the
+  background and, when it did, the task's id, the command and its description.
+  It reads the id of a task that a TaskStop call stopped.
+- It hears each record put on the session's message queue and reads only one
+  the engine wrote, of which it uses a background task's notice: the task's id
+  and whether it completed or failed. It keeps none of the text.
+- As each main turn ends it reads the engine's list of background work still
+  in flight: each one's id, kind, description and command.
+- It keeps the task list, the agent list, the background tasks and whether the
+  task list was left by an earlier turn in the session's state, in memory, and
+  draws the three lists as text above the prompt.
 - On a press of an agent in its hover card, and only then, it asks the app to
   put that agent's transcript, or the main conversation, in the main view, as
   the app's own tasks list does. It reads which transcript is on screen, to
   mark that agent. It moves the view at no other time.
 - It writes no file and nothing to the per-plugin store.
 - It makes no network request and no model call, and runs no process.
-- The calls and turn starts it watches pass through with their arguments and
-  results untouched.
+- The calls, turn starts, queue records and turn ends it watches pass through
+  with their arguments and results untouched.
 
 ### In scope
 
-- The mod changing, delaying or blocking a tool call, an agent spawn or a turn
-  start it watches.
+- The mod changing, delaying or blocking a tool call, an agent spawn, a turn
+  start, a queue record or a turn's end it watches.
 - Anything it read leaving the machine or being written to disk.
-- A step text, agent description or progress summary that makes the band draw
-  something other than that text.
+- A step text, agent description, progress summary, command or task
+  description that makes the band draw something other than that text.
 
 ### Out of scope
 
@@ -54,5 +62,7 @@ Worth knowing before you decide whether something is in scope.
   shows what the model wrote, as written.
 - The plan row going quiet because the desktop app changed its task-list tool.
   That is a compatibility bug: open a normal issue.
+- A finished background task staying on the tasks row because the engine
+  changed the wording of its notice. That too is a compatibility bug.
 - Anything that needs an attacker who already controls the machine, the Claude
   Code session, or this repository.

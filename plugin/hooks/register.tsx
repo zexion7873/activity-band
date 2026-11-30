@@ -1,14 +1,16 @@
 import { atom, read, update } from 'claude-code'
 import type { AgentInfo, Hook, Register, TextProps } from 'claude-code'
 
-import type { ActivityAgent, PlanStep } from '../types'
+import type { ActivityAgent, ActivityTask, PlanStep } from '../types'
 import { applyPlan, finishPlan } from './plan'
-import { agentFacts, agentHead, agentsRow, clip, nested, planRow, stepLine } from './rows'
+import { agentFacts, agentHead, agentsRow, clip, nested, planRow, stepLine, taskHead, tasksRow } from './rows'
 import type { Span } from './rows'
+import { noticeTask, reconcileTasks, shownTasks, startTask, stopTask } from './tasks'
 
-// Change a tag with its type, PlanStep or ActivityAgent: a reload then reads the stored list as empty, not as items missing a field.
+// Change a tag with its type, PlanStep, ActivityAgent or ActivityTask: a reload then reads the stored list as empty, not as items missing a field.
 const plan = atom({ plugin: 'activity-band', key: 'plan' } as const, [] as PlanStep[], { shape: 'plan-2' })
 const agents = atom({ plugin: 'activity-band', key: 'agents' } as const, [] as ActivityAgent[], { shape: 'agents-3' })
+const tasks = atom({ plugin: 'activity-band', key: 'tasks' } as const, [] as ActivityTask[], { shape: 'tasks-1' })
 // True from a main turn's start until that turn writes the plan: steps an earlier turn left are not this turn's work.
 const stale = atom({ plugin: 'activity-band', key: 'stale' } as const, false)
 
@@ -81,6 +83,55 @@ export const register: Register = on => {
     return r
   })
 
+  // Only a command sent to the background answers with a task id. A subagent's is recorded too: it can outlive
+  // the subagent, and the list at the turn's end names it with nothing to say whose it was.
+  on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
+    const r = await next(e)
+    const id = r.deny === undefined && r.isError !== true ? r.result?.backgroundTaskId : undefined
+    if (id !== undefined) {
+      await $.clock
+        .now()
+        .then(now => update($, tasks, prev => startTask(prev, id, e.command, e.description, now)))
+        .catch(quiet)
+    }
+    return r
+  })
+
+  // A stop sends no notice; the call that asked for it is the one sign.
+  on('tool.call', { tool: 'TaskStop' }, async ($, e, next) => {
+    const r = await next(e)
+    const id = e.task_id
+    if (r.deny === undefined && r.isError !== true && id !== undefined) {
+      await update($, tasks, prev => stopTask(prev, id)).catch(quiet)
+    }
+    return r
+  })
+
+  // The engine queues a background task's notice the moment the task ends, before the turn's end drops it from the list.
+  on('session.append', { door: 'queue' }, async ($, e, next) => {
+    if (e.origin.kind === 'engine') {
+      const text = e.message.content.map(block => (block.type === 'text' ? block.text : '')).join('')
+      await $.clock
+        .now()
+        .then(now => update($, tasks, prev => noticeTask(prev, text, now)))
+        .catch(quiet)
+    }
+    return next(e)
+  })
+
+  // The one list of background work the engine hands a mod: what is still in flight as a main turn ends.
+  on('classic.Stop', async ($, e, next) => {
+    const r = await next(e)
+    const listed = e.background_tasks
+    if (listed !== undefined) {
+      await $.clock
+        .now()
+        .then(now => update($, tasks, prev => reconcileTasks(prev, listed, now)))
+        .catch(quiet)
+    }
+    return r
+  })
+
   on('agent.spawn', async ($, e, next) => {
     const r = await next(e)
     await refresh($)
@@ -100,10 +151,13 @@ export const register: Register = on => {
 
     const steps = await read($, plan)
     const working = await read($, agents)
+    const listed = await read($, tasks)
     const hasPlan = steps.some(s => s.status !== 'completed')
-    if (!hasPlan && working.length === 0) return below
+    if (!hasPlan && working.length === 0 && listed.length === 0) return below
 
     const now = await $.clock.now()
+    const jobs = shownTasks(listed, now)
+    if (!hasPlan && working.length === 0 && jobs.length === 0) return below
     // A turn that stopped short of its wrap-up leaves steps undone: the row stays, drawn as paused until a turn takes them up.
     const { bodyColumns } = e.props
     const viewed = e.props.view.agentId
@@ -127,6 +181,7 @@ export const register: Register = on => {
     )
     const planLine = hasPlan && line(planRow(steps, isLive, bodyColumns, now), { wrap: 'truncate-end' })
     const agentsLine = working.length > 0 && line(agentsRow(working, now, bodyColumns, viewed), { wrap: 'truncate-end' })
+    const tasksLine = jobs.length > 0 && line(tasksRow(jobs, now, bodyColumns), { wrap: 'truncate-end' })
 
     if (e.surface === 'terminal') {
       return (
@@ -134,6 +189,7 @@ export const register: Register = on => {
           {below}
           {planLine}
           {agentsLine}
+          {tasksLine}
         </Box>
       )
     }
@@ -172,6 +228,19 @@ export const register: Register = on => {
                   </Box>
                 )
               })}
+            </Box>
+          </Box>
+        )}
+        {jobs.length > 0 && (
+          <Box key="tasks" flexDirection="row" alignItems="center">
+            {tasksLine}
+            <Box position="absolute" top={0} left={0} display="none" hover={{ display: 'flex' }} flexDirection="column">
+              {jobs.map(t => (
+                <Box key={t.id} flexDirection="column">
+                  {line(taskHead(t, now), {})}
+                  {t.command !== undefined && t.command !== t.description && <Text dimColor>{clip(t.command, CARD_COLS)}</Text>}
+                </Box>
+              ))}
             </Box>
           </Box>
         )}

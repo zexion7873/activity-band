@@ -21,12 +21,14 @@ model reads.
 ---
 
 The desktop app keeps a turn's task list under Claude's latest message and its
-subagents in a side panel. Scroll up, or close the panel, and both are out of
-sight. activity-band puts the two facts you look for on rows above the prompt:
+subagents and background tasks in a side panel. Scroll up, or close the panel,
+and all of it is out of sight. activity-band puts the facts you look for on
+rows above the prompt:
 
 ```
 plan ▰▰▱▱▱ ▶ write the fix 4m → run the tests
 agents 2 general-purpose: review the diff waiting 5m · Explore: map the hooks 3m
+tasks 2 watch the run on main 2m · monitor: tail the server log
 ```
 
 - **The plan row:** one mark for each step (`▰` done, `▱` not yet), the step
@@ -48,9 +50,19 @@ agents 2 general-purpose: review the diff waiting 5m · Explore: map the hooks 3
   as `failed 3m` (in the error color) or `stopped 3m`, the minutes being how
   long it ran, and is counted while it stays. The row leaves when no agent is
   left on it.
+- **The tasks row:** how much background work other than subagents is still
+  in flight, then as much of it as the row has room for, then `+N` for the
+  rest. A command Claude sent to the background is there from the moment it
+  went, by its description (its command when it has none) with the minutes
+  since. Any other kind, a monitor or a workflow, is there from the end of the
+  turn that started it, with its kind before it and no minutes, as `monitor:
+  tail the server log`. One that finished or was stopped leaves at once. One
+  that failed stays for five minutes as `failed 3m`, in the error color, the
+  minutes being how long it ran. The row leaves when nothing is left on it.
 - **A card on hover** (desktop app): every step with its mark (`▰` done, `▶` in
   progress, `▱` pending) over the plan row; every working agent with its status
-  over the agents row, each one indented under the agent that spawned it.
+  over the agents row, each one indented under the agent that spawned it;
+  every task over the tasks row, with its command under it.
   Under an agent, when known: how much of its context window it has used, its
   model and what it has cost so far (`context 43% · claude-haiku-5-5 · est.
   $0.12`), then the first line of its latest progress summary. The cost is
@@ -62,7 +74,7 @@ agents 2 general-purpose: review the diff waiting 5m · Explore: map the hooks 3
   with `← main conversation` to go back. If the app declines to switch, its
   reason appears as a toast.
 
-With no plan and no agent at work the mod draws nothing.
+With no plan, no agent at work and no background task the mod draws nothing.
 
 ## Install
 
@@ -105,24 +117,45 @@ plugin.
 | `turn.start` | only whether the turn is the main conversation's or a subagent's | marks the kept plan as left by an earlier turn, which draws it paused; the turn starts as it would |
 | `tool.call` (the desktop app's `update_plan`) | the call's arguments, after it ran: each step's text and status; and the clock, to note when a step became in progress | the plan kept in the session's state, and clears that mark; the call and its result pass through untouched |
 | `tool.call` (the desktop app's `wrap_up`) | only whether the call succeeded | marks every step done, which empties the plan row |
+| `tool.call` (`Bash`) | the call's result, after it ran: whether the command went to the background and, when it did, its task id, the command and its description; and the clock | adds the task to the list kept in the session's state; the call's result is untouched |
+| `tool.call` (`TaskStop`) | the id of the task the call stopped, after it ran | drops that task from the list |
+| `session.append` (records on the message queue) | only a record the engine wrote, and of it only a background task's notice: the task's id and whether it completed or failed; and the clock | drops that task from the list, or marks it failed; the record is stored as it would be |
+| `classic.Stop` | the engine's list of background work still in flight as a main turn ends: each one's id, kind, description and command; and the clock | sets the task list right by it; the turn ends as it would |
 | `agent.spawn`, `turn.complete`, the timer | the session's agent list: each agent's id, type, description, latest progress summary, status, start time, parent agent, model, context window, cost estimate, token count with its recent readings, and the time of its last request | the list of working agents kept in the session's state |
 | `ui.render` (`AbovePrompt`) | that state, the clock, the band's width, whether a turn is running and which transcript is on screen | draws the rows, with whatever another mod drew on this mod's row kept above them |
 | a press on an agent, or on `← main conversation`, in the agents card | nothing | asks the app to put that agent's transcript, or the main conversation, in the main view; shows the app's reason as a toast when it declines |
 
-All three values live in the session's state, in memory. Nothing is written
+All four values live in the session's state, in memory. Nothing is written
 to disk or to the per-plugin store, and nothing outlives the session.
 
 ## Limits
 
 - **The plan row is the desktop app's.** It follows the task-list tool the
   desktop app gives Claude. A terminal session has no such tool, so it shows
-  the agents row alone. That tool's name and arguments are the app's own, not a
+  the other rows alone. That tool's name and arguments are the app's own, not a
   documented interface: if the app changes them the plan row goes quiet, and
   nothing else breaks.
 - **The plan row lasts one turn.** The app checks the whole list off when a
   turn wraps up, and the row leaves with it. After `/clear` or `/resume` it
   stays empty until the next plan update.
 - **A workflow's agents are not shown.** The engine does not list them.
+- **A task's end is read from a notice written for Claude.** When a
+  background task completes or fails the engine queues a notice for the
+  model, and the mod reads the task's id and outcome from its text. That text
+  is no documented interface: if its wording changes, a finished task stays on
+  the row until the turn in progress ends, and a failed one leaves without
+  its five minutes. Nothing else breaks.
+- **A stop is seen when Claude makes it.** A task Claude stops leaves at once.
+  Whether a stop you make from the app's own panel reaches the mod has not
+  been measured; if it does not, the task stays until the next turn ends.
+- **Only a command is on the tasks row from its start.** The mod learns of a
+  monitor or a workflow from the list the engine gives as a turn ends, so one
+  that starts and ends inside a single turn is never shown, and one that is
+  shown has no minutes.
+- **The tasks row is measured, not yet watched.** Its events were measured in
+  headless sessions of Claude Code 2.1.331, with commands and subagents; a
+  monitor and a workflow were not run. Its drawing is covered by the tests,
+  and no surface has shown it to a person.
 - **Minutes move on the timer.** A count such as `3m` is redrawn every 30
   seconds, on a spawn, and when a turn ends.
 - **The app can hide the band.** While one of the desktop app's question boxes

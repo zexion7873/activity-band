@@ -3,9 +3,10 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
 import { applyPlan } from '../hooks/plan'
-import { agentFacts, agentHead, agentsRow, cells, elapsed, nested, planRow, stepLine } from '../hooks/rows'
+import { agentFacts, agentHead, agentsRow, cells, elapsed, nested, planRow, stepLine, tasksRow } from '../hooks/rows'
 import type { Span } from '../hooks/rows'
-import type { ActivityAgent, PlanStep } from '../types'
+import { noticeTask } from '../hooks/tasks'
+import type { ActivityAgent, ActivityTask, PlanStep } from '../types'
 
 const NOW = Date.parse('2026-11-25T12:00:00Z')
 
@@ -758,4 +759,201 @@ test('no row is wider than the width it was given', () => {
   expect(over(cols => planRow(applyPlan([], { items: PLAN }, NOW - 200 * 60_000), true, cols, NOW))).toEqual([])
   expect(over(cols => agentsRow(TWO_AGENTS, NOW, cols))).toEqual([])
   expect(over(cols => agentsRow(LONG_TYPE, NOW, cols))).toEqual([])
+  expect(over(cols => tasksRow(TWO_TASKS, NOW, cols))).toEqual([])
+})
+
+const WATCH = { command: 'gh run watch 7 --exit-status', description: 'watch the run on main', run_in_background: true }
+
+// The engine answers a command sent to the background with the id of its task, and any other call with none.
+const shells = (on: On, answer: Record<string, unknown> = {}) => {
+  on('tool.call', (_, e) => {
+    const sent = e as unknown as { tool: string; command?: string; run_in_background?: boolean }
+    const result = sent.tool === 'Bash' && sent.run_in_background === true ? { backgroundTaskId: `b:${sent.command}` } : {}
+    return { result, ...answer } as never
+  })
+  on('ui.render', ($, e) => $.ui.resolve(e).Box({}))
+}
+
+// A terminal row is the one Text that is cut at the edge.
+const rows = async ($: Engine, surface: 'terminal' | 'desktop' = 'terminal') => {
+  const ui = await $.ui.mount({ ...BAND, surface })
+  const found = (await ui.findAll({ type: 'Text' })).filter(t => t.props.wrap !== undefined).map(t => t.text)
+  await ui.unmount()
+  return found
+}
+
+// The notice as the engine queued it for a background shell on 2.1.331.
+const notice = (id: string, status: string) =>
+  [
+    '<task-notification>',
+    `<task-id>${id}</task-id>`,
+    '<tool-use-id>toolu_01DjMX9xeS2JGNPxgsCoYxkC</tool-use-id>',
+    `<output-file>/private/tmp/tasks/${id}.output</output-file>`,
+    `<status>${status}</status>`,
+    `<summary>Background command "watch the run on main" ${status}</summary>`,
+    '</task-notification>',
+  ].join('\n')
+
+const queue = ($: Engine, text: string, kind: 'engine' | 'composer' = 'engine') =>
+  $.session.append({
+    message: { type: 'user', role: 'user', content: [{ type: 'text', text }] },
+    door: 'queue',
+    origin: { kind },
+    uuid: 'u1',
+  })
+
+const WATCH_ID = 'b:gh run watch 7 --exit-status'
+
+const TWO_TASKS: ActivityTask[] = [
+  { id: 'b1', type: 'shell', description: 'watch the run on main', command: 'gh run watch 7 --exit-status', startTime: NOW - 180_000 },
+  { id: 'm1', type: 'monitor', description: 'tail the server log', failedAt: NOW - 60_000 },
+]
+
+test('tasks row lists a command sent to the background, under the agents row, and none that ran in the foreground', async ($, on) => {
+  const clock = mock.clock(on, { now: NOW })
+  shells(on)
+  await call($, 'Bash', { command: 'npm test', description: 'run the tests' })
+  expect(await rows($)).toEqual([])
+
+  await call($, UPDATE_PLAN, { items: PLAN })
+  await call($, 'Bash', WATCH)
+  for (const surface of ['terminal', 'desktop'] as const) {
+    expect(await rows($, surface)).toEqual(['plan ▰▱▱ ▶ write the fix → run the tests', 'tasks 1 watch the run on main <1m'])
+  }
+
+  await clock.advance(180_000)
+  expect((await rows($))[1]).toBe('tasks 1 watch the run on main 3m')
+})
+
+test('a background command with no description is listed by its command, on one line', async ($, on) => {
+  mock.clock(on, { now: NOW })
+  shells(on)
+  await call($, 'Bash', { command: 'npm test \\\n  --watch', run_in_background: true })
+  expect(await rows($)).toEqual(['tasks 1 npm test \\ --watch <1m'])
+})
+
+test('a background command that was refused is no task', async ($, on) => {
+  mock.clock(on, { now: NOW })
+  on('tool.call', () => ({ deny: 'no' }))
+  on('ui.render', ($, e) => $.ui.resolve(e).Box({}))
+  await call($, 'Bash', WATCH)
+  expect(await rows($)).toEqual([])
+})
+
+test('a background command that errored is no task', async ($, on) => {
+  mock.clock(on, { now: NOW })
+  shells(on, { isError: true })
+  await call($, 'Bash', WATCH)
+  expect(await rows($)).toEqual([])
+})
+
+test("a subagent's background command is on the tasks row too", async ($, on) => {
+  mock.clock(on, { now: NOW })
+  shells(on)
+  await call($, 'Bash', { ...WATCH, agentId: 'a1' })
+  expect(await rows($)).toEqual(['tasks 1 watch the run on main <1m'])
+})
+
+test('a task leaves when its notice says it completed', async ($, on) => {
+  mock.clock(on, { now: NOW })
+  shells(on)
+  await call($, 'Bash', WATCH)
+  await queue($, notice(WATCH_ID, 'completed'))
+  expect(await rows($)).toEqual([])
+})
+
+test('a task whose notice says it failed stays five minutes under that word, in the error color', async ($, on) => {
+  const clock = mock.clock(on, { now: NOW })
+  shells(on)
+  on('classic.Stop', () => ({}))
+  await call($, 'Bash', WATCH)
+  await clock.advance(120_000)
+  await queue($, notice(WATCH_ID, 'failed'))
+  // The turn's end no longer lists it; the failure is still news.
+  await $.classic.Stop({ stop_hook_active: false, background_tasks: [] })
+
+  const FAILED = ['tasks 1 watch the run on main failed 2m']
+  expect(await rows($)).toEqual(FAILED)
+  // The same notice queued again is not a second failure: the minutes stand at how long it ran.
+  await clock.advance(60_000)
+  await queue($, notice(WATCH_ID, 'failed'))
+  expect(await rows($)).toEqual(FAILED)
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect((await ui.find({ type: 'Text', text: /^ failed 2m$/ }))?.props.color).toBe('error')
+  await ui.unmount()
+
+  await clock.advance(210_000)
+  expect(await rows($)).toEqual(FAILED)
+  await clock.advance(30_000)
+  expect(await rows($)).toEqual([])
+})
+
+test('a notice that reads otherwise, or that the engine did not write, changes nothing', async ($, on) => {
+  mock.clock(on, { now: NOW })
+  shells(on)
+  await call($, 'Bash', WATCH)
+  await queue($, `the task ${WATCH_ID} completed`)
+  await queue($, notice(WATCH_ID, 'completed'), 'composer')
+  await queue($, notice('b:another', 'completed'))
+  expect(await rows($)).toEqual(['tasks 1 watch the run on main <1m'])
+
+  const prev: ActivityTask[] = [TWO_TASKS[0]!]
+  expect(noticeTask(prev, `see ${notice('b1', 'completed')}`, NOW)).toBe(prev)
+  expect(noticeTask(prev, notice('b1', 'completed'), NOW)).toEqual([])
+})
+
+test('a task leaves when TaskStop stops it, and stays when another is stopped', async ($, on) => {
+  mock.clock(on, { now: NOW })
+  shells(on)
+  await call($, 'Bash', WATCH)
+  await call($, 'TaskStop', { task_id: 'a1' })
+  expect(await rows($)).toEqual(['tasks 1 watch the run on main <1m'])
+  await call($, 'TaskStop', { task_id: WATCH_ID })
+  expect(await rows($)).toEqual([])
+})
+
+test("a main turn's end drops a task no longer in flight and adds one the mod never saw start, but no subagent", async ($, on) => {
+  mock.clock(on, { now: NOW })
+  shells(on)
+  on('classic.Stop', () => ({}))
+  await call($, 'Bash', WATCH)
+  await call($, 'Bash', { command: 'npm run dev', description: 'serve the app', run_in_background: true })
+
+  await $.classic.Stop({ stop_hook_active: false })
+  expect(await rows($)).toEqual(['tasks 2 watch the run on main <1m · serve the app <1m'])
+
+  await $.classic.Stop({
+    stop_hook_active: false,
+    background_tasks: [
+      { id: 'b:npm run dev', type: 'shell', status: 'running', description: 'serve the app', command: 'npm run dev' },
+      { id: 'm1', type: 'monitor', status: 'running', description: 'tail the server log' },
+      { id: 'a1', type: 'subagent', status: 'running', description: 'map the hooks', agent_type: 'Explore' },
+    ],
+  })
+  expect(await rows($)).toEqual(['tasks 2 serve the app <1m · monitor: tail the server log'])
+})
+
+test('tasks row names only work that is not a shell, dim, and leaves the description at full strength', () => {
+  const row = tasksRow(TWO_TASKS, NOW, 100)
+  expect(text(row)).toBe('tasks 2 watch the run on main 3m · monitor: tail the server log failed')
+  const style = (part: string) => row.find(([t]) => t === part)?.[1]
+  expect(style(' · monitor: ')).toEqual({ dimColor: true })
+  expect(style('watch the run on main')).toBeUndefined()
+  expect(style(' 3m')).toEqual({ dimColor: true })
+  expect(style(' failed')).toEqual({ color: 'error' })
+})
+
+test('desktop tasks card gives each task its state and, under it, its command', async ($, on) => {
+  mock.clock(on, { now: NOW })
+  shells(on)
+  await call($, 'Bash', WATCH)
+  await call($, 'Bash', { command: 'npm run dev', run_in_background: true })
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const texts = (await ui.findAll({ type: 'Text' })).map(t => t.text)
+  expect(texts).toContain('running · watch the run on main <1m')
+  expect((await ui.find({ type: 'Text', text: /^gh run watch 7 --exit-status$/ }))?.props.dimColor).toBe(true)
+  // One listed by its command does not say it twice: the command's own line is the dim one.
+  expect((await ui.findAll({ type: 'Text', text: /^npm run dev$/ })).filter(t => t.props.dimColor === true)).toEqual([])
+  await ui.unmount()
 })

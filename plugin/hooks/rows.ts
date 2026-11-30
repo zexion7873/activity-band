@@ -1,6 +1,6 @@
 import type { TextProps } from 'claude-code'
 
-import type { ActivityAgent, PlanStep } from '../types'
+import type { ActivityAgent, ActivityTask, PlanStep } from '../types'
 
 // The cells a description or a next step needs before it is worth a place on the row.
 const MIN_TEXT = 12
@@ -154,16 +154,20 @@ export const nested = (list: readonly ActivityAgent[]): [agent: ActivityAgent, d
   return under(undefined, 0)
 }
 
-export const agentsRow = (list: readonly ActivityAgent[], now: number, cols: number, viewed?: string): Span[] => {
-  const head = `agents ${list.length} `
-  const need = (a: ActivityAgent) => Math.min(cells(a.description), MIN_TEXT)
+// `type` is empty for one that names no type; `tail` carries its leading space, or is empty.
+type Entry = { type: string; description: string; tail: string; tailStyle: TextProps; isViewed: boolean }
+
+const listRow = (label: string, list: readonly Entry[], cols: number): Span[] => {
+  const head = `${label} ${list.length} `
+  const typed = (a: Entry) => (a.type === '' ? '' : `${a.type}: `)
+  const need = (a: Entry) => Math.min(cells(a.description), MIN_TEXT)
   const more = (shown: number) => (shown < list.length ? ` +${list.length - shown}` : '')
-  // What is left once each agent shown has its type, its tail and the least its description needs.
+  // What is left once each entry shown has its type, its tail and the least its description needs.
   const spare = (shown: number) =>
     list
       .slice(0, shown)
       .reduce(
-        (left, a) => left - cells(`${a.type}: `) - need(a) - 1 - cells(tail(a, now)),
+        (left, a) => left - cells(typed(a)) - need(a) - cells(a.tail),
         cols - head.length - more(shown).length - SEP.length * (shown - 1),
       )
 
@@ -173,18 +177,60 @@ export const agentsRow = (list: readonly ActivityAgent[], now: number, cols: num
 
   const row: Span[] = [[head, { dimColor: true, tabular: true }]]
   list.slice(0, shown).forEach((a, i) => {
-    // Short of room, which only the last agent left can be, the type is cut and then dropped before the description.
+    // Short of room, which only the last entry left can be, the type is cut and then dropped before the description.
     const typeRoom = cells(a.type) + extra
     const type = typeRoom >= cells(a.type) ? a.type : typeRoom >= MIN_TYPE ? clip(a.type, typeRoom) : ''
     const prefix = type === '' ? '' : `${type}: `
-    const room = extra + cells(`${a.type}: `) + need(a) - cells(prefix)
+    const room = extra + cells(typed(a)) + need(a) - cells(prefix)
     const description = clip(a.description, room)
     extra = room - cells(description)
-    // The description says which agent this is; its type and what parts two agents are dim beside it.
+    // The description says which entry this is; its type and what parts two entries are dim beside it.
     const lead = `${i > 0 ? SEP : ''}${prefix}`
     if (lead !== '') row.push([lead, DIM])
-    row.push(described(description, a.id === viewed), [` ${tail(a, now)}`, statusStyle(a)])
+    row.push(described(description, a.isViewed))
+    if (a.tail !== '') row.push([a.tail, a.tailStyle])
   })
   if (shown < list.length) row.push([more(shown), DIM])
   return fit(row, cols)
 }
+
+export const agentsRow = (list: readonly ActivityAgent[], now: number, cols: number, viewed?: string): Span[] =>
+  listRow(
+    'agents',
+    list.map(a => ({
+      type: a.type,
+      description: a.description,
+      tail: ` ${tail(a, now)}`,
+      tailStyle: statusStyle(a),
+      isViewed: a.id === viewed,
+    })),
+    cols,
+  )
+
+// A shell is what the row mostly lists, so only another kind of work is named.
+const taskType = (t: ActivityTask) => (t.type === 'shell' ? '' : t.type)
+
+// One that failed shows how long it ran; one found already running has no start to count from.
+const taskTime = (t: ActivityTask, now: number) => (t.startTime === undefined ? '' : ` ${elapsed(t.failedAt ?? now, t.startTime)}`)
+
+const taskStyle = (t: ActivityTask): TextProps => (t.failedAt === undefined ? DIM : { color: 'error' })
+
+export const taskHead = (t: ActivityTask, now: number): Span[] => [
+  [t.failedAt === undefined ? 'running' : 'failed', taskStyle(t)],
+  [`${SEP}${taskType(t) === '' ? '' : `${taskType(t)}: `}`, DIM],
+  [t.description],
+  [taskTime(t, now), DIM],
+]
+
+export const tasksRow = (list: readonly ActivityTask[], now: number, cols: number): Span[] =>
+  listRow(
+    'tasks',
+    list.map(t => ({
+      type: taskType(t),
+      description: t.description,
+      tail: `${t.failedAt === undefined ? '' : ' failed'}${taskTime(t, now)}`,
+      tailStyle: taskStyle(t),
+      isViewed: false,
+    })),
+    cols,
+  )
