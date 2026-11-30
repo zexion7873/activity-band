@@ -125,7 +125,15 @@ says otherwise.
   use, model and cost are a dim line under the agent in the card, each left
   out when the engine has none; the row carries none of them.
 - **Indent a spawned agent under its parent in the card.** One whose parent
-  is not listed stands at the top; the row keeps the list's order.
+  is not listed stands at the top; the row keeps the list's order, but for
+  one that failed.
+- **Stand a failed agent or task first on its row.** A row short of room
+  folds its last entries into `+N`, and a failure is the one news on a row.
+  The others keep their order; a stopped agent is not moved.
+- **Give the three labels one width, dim, in the mono face.** Seven cells
+  each. The app's own font is proportional, so labels padded in it would not
+  end in one column; in the mono face each character is one width, and the
+  terminal, which ignores `mono`, is aligned by its cells already.
 - **Change a shape tag with its type: the agents tag with `ActivityAgent`,
   the plan tag with `PlanStep`, the tasks tag with `ActivityTask`.** State
   outlives a reload, and a list stored under the old type would be drawn with
@@ -180,7 +188,9 @@ the error color, one that finished and one stopped with `TaskStop` leaving, a
 background subagent on the agents row alone, a command with no description
 listed by its command, the card with each command under its task, the row
 staying once the turn had ended, and `+N` at a narrow width. Not watched
-there: a monitor or a workflow, and a stop made from the app's own panel.
+there: a monitor or a workflow, a stop made from the app's own panel, the
+three labels at one width in the mono face, and a failed agent or task
+standing first on its row.
 A headless session of 2.1.331 carrying the checkout wrote the expected list at
 each step: a command starting, one completing inside a foreground call, one
 failing and keeping its mark through the turn's end, one stopped, a background

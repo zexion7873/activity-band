@@ -26,9 +26,9 @@ and all of it is out of sight. activity-band puts the facts you look for on
 rows above the prompt:
 
 ```
-plan ▰▰▱▱▱ ▶ write the fix 4m → run the tests
+plan   ▰▰▱▱▱ ▶ write the fix 4m → run the tests
 agents 2 general-purpose: review the diff waiting 5m · Explore: map the hooks 3m
-tasks 2 watch the run on main 2m · monitor: tail the server log
+tasks  2 watch the run on main 2m · monitor: tail the server log
 ```
 
 - **The plan row:** one mark for each step (`▰` done, `▱` not yet), the step
@@ -48,8 +48,9 @@ tasks 2 watch the run on main 2m · monitor: tail the server log
   before the minutes. A running one that has sent no request for two minutes
   shows `quiet 4m` in place of its minutes: how long since the last one. One that failed or was stopped stays for five minutes
   as `failed 3m` (in the error color) or `stopped 3m`, the minutes being how
-  long it ran, and is counted while it stays. The row leaves when no agent is
-  left on it.
+  long it ran, and is counted while it stays. One that failed stands first on
+  the row, so a narrow row cannot fold it into `+N`. The row leaves when no
+  agent is left on it.
 - **The tasks row:** how much background work other than subagents is still
   in flight, then as much of it as the row has room for, then `+N` for the
   rest. A command Claude sent to the background is there from the moment it
@@ -58,7 +59,8 @@ tasks 2 watch the run on main 2m · monitor: tail the server log
   turn that started it, with its kind before it and no minutes, as `monitor:
   tail the server log`. One that finished or was stopped leaves at once. One
   that failed stays for five minutes as `failed 3m`, in the error color, the
-  minutes being how long it ran. The row leaves when nothing is left on it.
+  minutes being how long it ran, and stands first on the row while it stays.
+  The row leaves when nothing is left on it.
 - **A card on hover** (desktop app): every step with its mark (`▰` done, `▶` in
   progress, `▱` pending) over the plan row; every working agent with its status
   over the agents row, each one indented under the agent that spawned it;
@@ -73,6 +75,8 @@ tasks 2 watch the run on main 2m · monitor: tail the server log
   is on screen its description is bold, on the row too, and the card starts
   with `← main conversation` to go back. If the app declines to switch, its
   reason appears as a toast.
+
+The three labels are one width, so every row starts in the same column.
 
 With no plan, no agent at work and no background task the mod draws nothing.
 
