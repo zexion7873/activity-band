@@ -935,12 +935,31 @@ test("a main turn's end drops a task no longer in flight and adds one the mod ne
 
 test('tasks row names only work that is not a shell, dim, and leaves the description at full strength', () => {
   const row = tasksRow(TWO_TASKS, NOW, 100)
-  expect(text(row)).toBe('tasks 2 watch the run on main 3m · monitor: tail the server log failed')
+  expect(text(row)).toBe('tasks 2 monitor: tail the server log failed · watch the run on main 3m')
   const style = (part: string) => row.find(([t]) => t === part)?.[1]
-  expect(style(' · monitor: ')).toEqual({ dimColor: true })
+  expect(style('monitor: ')).toEqual({ dimColor: true })
   expect(style('watch the run on main')).toBeUndefined()
   expect(style(' 3m')).toEqual({ dimColor: true })
   expect(style(' failed')).toEqual({ color: 'error' })
+})
+
+test('a failed task or agent stands first on its row, where a narrow row cannot fold it into the rest', () => {
+  const tasks: ActivityTask[] = [
+    { id: 'b1', type: 'shell', description: 'serve the app', startTime: NOW - 720_000 },
+    { id: 'b2', type: 'shell', description: 'watch the run', startTime: NOW - 180_000 },
+    { id: 'b3', type: 'shell', description: 'run the tests', startTime: NOW - 120_000, failedAt: NOW - 60_000 },
+  ]
+  expect(text(tasksRow(tasks, NOW, 100))).toBe('tasks 3 run the tests failed 1m · serve the app 12m · watch the run 3m')
+  expect(text(tasksRow(tasks, NOW, 56))).toBe('tasks 3 run the tests failed 1m · serve the app 12m +1')
+
+  const agents = [
+    working('Explore', 'map the hooks', 'running', 3),
+    working('Explore', 'read the tests', 'killed', 2),
+    working('Explore', 'review the diff', 'failed', 1),
+  ]
+  expect(text(agentsRow(agents, NOW, 120))).toBe(
+    'agents 3 Explore: review the diff failed 1m · Explore: map the hooks 3m · Explore: read the tests stopped 2m',
+  )
 })
 
 test('desktop tasks card gives each task its state and, under it, its command', async ($, on) => {

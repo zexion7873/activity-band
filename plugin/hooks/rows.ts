@@ -13,6 +13,11 @@ const MARK = { completed: '▰', in_progress: '▶', pending: '▱' } as const
 const marked = (style: TextProps): TextProps => ({ ...style, mono: true, size: 'title' })
 const PAUSE = '‖'
 const DIM: TextProps = { dimColor: true }
+// A failure is the one news on a row, so it stands where no `+N` can hold it.
+const failedFirst = <T>(list: readonly T[], hasFailed: (item: T) => boolean): T[] => [
+  ...list.filter(hasFailed),
+  ...list.filter(item => !hasFailed(item)),
+]
 
 export type Span = [text: string, style?: TextProps]
 
@@ -197,7 +202,7 @@ const listRow = (label: string, list: readonly Entry[], cols: number): Span[] =>
 export const agentsRow = (list: readonly ActivityAgent[], now: number, cols: number, viewed?: string): Span[] =>
   listRow(
     'agents',
-    list.map(a => ({
+    failedFirst(list, a => a.status === 'failed').map(a => ({
       type: a.type,
       description: a.description,
       tail: ` ${tail(a, now)}`,
@@ -225,7 +230,7 @@ export const taskHead = (t: ActivityTask, now: number): Span[] => [
 export const tasksRow = (list: readonly ActivityTask[], now: number, cols: number): Span[] =>
   listRow(
     'tasks',
-    list.map(t => ({
+    failedFirst(list, t => t.failedAt !== undefined).map(t => ({
       type: taskType(t),
       description: t.description,
       tail: `${t.failedAt === undefined ? '' : ' failed'}${taskTime(t, now)}`,
