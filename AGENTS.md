@@ -1,9 +1,9 @@
 # Working on activity-band
 
 A Claude Code mod: a plugin of function hooks, one module
-(`plugin/hooks/register.tsx`) plus the two plain modules it imports: the plan
-reducer (`plugin/hooks/plan.ts`) and the row builders
-(`plugin/hooks/rows.ts`). No package manager, no dependencies. `README.md`
+(`plugin/hooks/register.tsx`) plus the three plain modules it imports: the
+plan reducer (`plugin/hooks/plan.ts`), the task reducers
+(`plugin/hooks/tasks.ts`) and the row builders (`plugin/hooks/rows.ts`). No package manager, no dependencies. `README.md`
 covers what it does for a user; this file covers the traps.
 
 ## `plugin/` is what ships
@@ -20,13 +20,16 @@ says otherwise.
 - **Render what is beneath.** The `AbovePrompt` hook awaits `next(e)` and
   returns it above its own rows; dropping it erases whatever another mod drew
   on this row.
-- **Draw nothing with no plan and no agent at work.** An empty `plan 0/0`
-  reads as a broken mod.
+- **Draw nothing with no plan, no agent at work and no background task.** An
+  empty `plan 0/0` reads as a broken mod. A task whose five minutes as
+  `failed` have run out is no task.
 - **Record only a call that went through.** A plan call that was refused
-  changes nothing. The same guard skips one that errored, which no test covers.
-- **Never fail what it watches.** The `tool.call`, `agent.spawn`, `turn.start`
-  and `turn.complete` hooks return the result of `next(e)` whatever happens to
-  their own recording, and the timer's read fails nothing either: each write
+  changes nothing. The same guard skips one that errored, which no test covers
+  for a plan call. A background command that was refused, or that errored, is
+  no task, and each has its test.
+- **Never fail what it watches.** The `tool.call`, `agent.spawn`, `turn.start`,
+  `turn.complete`, `session.append` and `classic.Stop` hooks return the result
+  of `next(e)` whatever happens to their own recording, and the timer's read fails nothing either: each write
   ends in `.catch`. No test: in the harness a failing `agent.list` fails
   neither a spawn nor the end of a turn, with or without the catch.
 - **Ignore a subagent's plan calls.** A call with an `agentId` is not the plan
@@ -122,10 +125,49 @@ says otherwise.
   use, model and cost are a dim line under the agent in the card, each left
   out when the engine has none; the row carries none of them.
 - **Indent a spawned agent under its parent in the card.** One whose parent
-  is not listed stands at the top; the row keeps the list's order.
+  is not listed stands at the top; the row keeps the list's order, but for
+  one that failed.
+- **Stand a failed agent or task first on its row.** A row short of room
+  folds its last entries into `+N`, and a failure is the one news on a row.
+  The others keep their order; a stopped agent is not moved.
+- **Give the three labels one width, dim, in the mono face.** Seven cells
+  each. The app's own font is proportional, so labels padded in it would not
+  end in one column; in the mono face each character is one width, and the
+  terminal, which ignores `mono`, is aligned by its cells already.
 - **Change a shape tag with its type: the agents tag with `ActivityAgent`,
-  the plan tag with `PlanStep`.** State outlives a reload, and a list stored
-  under the old type would be drawn with fields missing. No test.
+  the plan tag with `PlanStep`, the tasks tag with `ActivityTask`.** State
+  outlives a reload, and a list stored under the old type would be drawn with
+  fields missing. No test.
+- **List a background command from the call that sent it there.** Only a
+  command sent to the background answers its `Bash` call with a task id; that
+  id, the command and its description are the task. A subagent's is listed
+  too: it can outlive the subagent, and the list at a turn's end names it with
+  nothing to say whose it was, so leaving it out at its start would only make
+  it appear later.
+- **List a task by its description, on one line.** One with none is listed by
+  its command, and a command over several lines is joined into one.
+- **Drop a task the moment its notice says it completed.** The notice is
+  queued when the task ends, inside a running tool call too.
+- **Keep a task that failed for five minutes, and no other that ended.** It
+  stays under `failed` in the error color, its minutes standing still at how
+  long it ran. The engine queues one notice more than once, and only the
+  first is when the task ended. One that finished or was stopped leaves at
+  once, whoever stopped it.
+- **Read a notice only when the engine wrote it and it reads as one.** A
+  person's queued prompt that quotes a notice, a notice for a task not on the
+  row, and text that does not start as a notice all change nothing.
+- **Drop a task that TaskStop stopped.** A stop sends no notice. A call that
+  names anything else changes nothing.
+- **Set the tasks right as each main turn ends.** `classic.Stop` carries the
+  background work still in flight: a task not in it leaves, one the mod never
+  saw start joins with no start time, and so no minutes. A failed task is in
+  no such list and keeps its five minutes through it: the notice arrives
+  before the turn's end, and the end must not undo it. A turn's end that
+  carries no list changes nothing.
+- **Leave a subagent off the tasks row.** The same list names each background
+  subagent, as `subagent`; it is on the agents row.
+- **Name a task's kind only when it is not a shell.** `monitor: tail the log`
+  beside a bare description for a command, the kind dim like an agent's type.
 
 Both hover cards are pinned by tests and have been watched in the desktop app,
 with the colors, the paused row, a plan held paused through a later turn, the
@@ -140,6 +182,21 @@ face at the title size, one size as each other. Not watched there: `12/30
 done`, a run written in hours, a failed agent kept on the row, `quiet`, and
 the toast on a refusal.
 In a real terminal no row has been watched.
+The tasks row and its card have been watched in the desktop app as well: a
+command listed by its description with its minutes, one that failed kept in
+the error color, one that finished and one stopped with `TaskStop` leaving, a
+background subagent on the agents row alone, a command with no description
+listed by its command, the card with each command under its task, the row
+staying once the turn had ended, `+N` at a narrow width, a task leaving the
+moment it was stopped from the app's own panel, the three labels at one width
+in the mono face, and a failed task standing first on its row, at a narrow
+width too. Not watched there: a monitor or a workflow, and a failed agent
+standing first.
+A headless session of 2.1.331 carrying the checkout wrote the expected list at
+each step: a command starting, one completing inside a foreground call, one
+failing and keeping its mark through the turn's end, one stopped, a background
+subagent left out, and a subagent's own command listed from its start to its
+notice.
 
 ## The plan source is not a documented interface
 
@@ -155,11 +212,45 @@ No terminal session has these tools, so the plan row cannot be exercised from
 one: the tests call the hook with the arguments directly, and a look at the
 real row needs the desktop app.
 
-## `plan.ts` and `rows.ts` stay plain
+## The task sources are four events, and one is not a documented interface
 
-Neither may import a `claude-code` value; a type import is erased and is fine.
-The reducer is tested as a plain function, and its input is model-written JSON
-it has to check for itself. It takes the time as an argument, read from
+Nothing gives a mod a list of background work it can read at will:
+`$.agent.list()` names agents alone. The tasks row is put together from what
+was measured in headless sessions of 2.1.331:
+
+- A `Bash` call that sent its command to the background answers with
+  `backgroundTaskId`, a subagent's call included.
+- When a background task completes or fails the engine appends a record
+  through the `queue` door of `session.append`, with origin `engine`: a
+  `<task-notification>` block naming `<task-id>` and `<status>`. It is raised
+  the moment the task ends, and more than once for one task. `noticeTask` in
+  `tasks.ts` reads the two fields; the block is text written for the model
+  and has no stated contract, so one that reads otherwise changes nothing.
+  A shell's notice comes this way while the subagent that owns it still runs,
+  and the same door carries a subagent's own notice, under the agent's id.
+- A task stopped with `TaskStop` gets no notice; the call's `task_id` is all.
+- `classic.Stop` carries `background_tasks` as a main turn ends, typed and
+  documented: every task in flight with its `type` (`shell`, `subagent`, and
+  by the types `monitor` and `workflow`), description and, for a shell,
+  command. A shell that outlived the subagent that started it is in it.
+
+`prompt.submit` with origin `task-notification` carries the same notice, but
+only when it is delivered, which for a task that ended as a turn was closing
+is after that turn's `classic.Stop`: read from there, a failure would arrive
+after the list had already dropped the task.
+
+Not measured: a monitor or a workflow from start to end, and a command moved
+to the background with ctrl+b. In the desktop app the row these events draw
+was watched; the events themselves were logged only headless. So a task
+stopped from the app's own panel was seen to leave the row at once, and which
+of the events above carried that stop is not known.
+
+## `plan.ts`, `tasks.ts` and `rows.ts` stay plain
+
+None may import a `claude-code` value; a type import is erased and is fine.
+The reducers are tested as plain functions. The plan reducer's input is
+model-written JSON it has to check for itself, and `noticeTask`'s is text it
+has to check for itself. Each takes the time as an argument, read from
 `$.clock.now()` in the hook, and never reads a clock itself. Every generator under `tools/` imports `rows.ts`
 under plain node, and that import is what makes the images the mod's own
 drawing rather than a copy of it.

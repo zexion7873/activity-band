@@ -1,7 +1,8 @@
 # activity-band: install guide for AI agents
 
-activity-band is a Claude Code mod (a plugin of function hooks): two rows above
-the prompt showing the plan step in progress and the subagents still running.
+activity-band is a Claude Code mod (a plugin of function hooks): rows above the
+prompt showing the plan step in progress, the subagents still running and the
+background tasks still in flight.
 Follow these steps to install it on the user's machine.
 
 ## 1. Preflight
@@ -45,12 +46,13 @@ claude plugin list | grep -i -A3 activity-band
 Look for `activity-band@activity-band` with `Status: ✔ enabled`. There is
 nothing to configure.
 
-The band draws nothing with no plan and no agent at work, so an empty space
-above the prompt after installing is not a failure. A session gains a plugin
-only at session start, so the rows do not appear in sessions that were already
-open, usually including the one you are running in. Tell the user what to
-expect in their next session: the plan row during a turn that keeps a task
-list, in the desktop app, and the agents row while a subagent runs.
+The band draws nothing with no plan, no agent at work and no background task,
+so an empty space above the prompt after installing is not a failure. A
+session gains a plugin only at session start, so the rows do not appear in
+sessions that were already open, usually including the one you are running in.
+Tell the user what to expect in their next session: the plan row during a turn that keeps a task
+list, in the desktop app, the agents row while a subagent runs, and the tasks
+row while a command runs in the background.
 
 ## Update
 

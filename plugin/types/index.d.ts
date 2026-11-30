@@ -21,8 +21,25 @@ export type ActivityAgent = {
   costUsd?: number
 }
 
+export type ActivityTask = {
+  id: string
+  // The engine's word for the kind of background work: `shell`, `monitor`, `workflow`.
+  type: string
+  description: string
+  command?: string
+  // When its Bash call sent it to the background; absent on one first found already running.
+  startTime?: number
+  // When its notice said it failed.
+  failedAt?: number
+}
+
 declare module 'claude-code' {
   interface PluginState {
-    'activity-band': { plan: Shaped<PlanStep[]>; agents: Shaped<ActivityAgent[]>; stale: boolean }
+    'activity-band': {
+      plan: Shaped<PlanStep[]>
+      agents: Shaped<ActivityAgent[]>
+      tasks: Shaped<ActivityTask[]>
+      stale: boolean
+    }
   }
 }
