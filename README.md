@@ -149,9 +149,6 @@ to disk or to the per-plugin store, and nothing outlives the session.
   is no documented interface: if its wording changes, a finished task stays on
   the row until the turn in progress ends, and a failed one leaves without
   its five minutes. Nothing else breaks.
-- **A stop is seen when Claude makes it.** A task Claude stops leaves at once.
-  Whether a stop you make from the app's own panel reaches the mod has not
-  been measured; if it does not, the task stays until the next turn ends.
 - **Only a command is on the tasks row from its start.** The mod learns of a
   monitor or a workflow from the list the engine gives as a turn ends, so one
   that starts and ends inside a single turn is never shown, and one that is

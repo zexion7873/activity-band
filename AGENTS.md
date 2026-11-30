@@ -152,7 +152,7 @@ says otherwise.
   stays under `failed` in the error color, its minutes standing still at how
   long it ran. The engine queues one notice more than once, and only the
   first is when the task ended. One that finished or was stopped leaves at
-  once: a stop the mod cannot see leaves the same way, late.
+  once, whoever stopped it.
 - **Read a notice only when the engine wrote it and it reads as one.** A
   person's queued prompt that quotes a notice, a notice for a task not on the
   row, and text that does not start as a notice all change nothing.
@@ -187,10 +187,11 @@ command listed by its description with its minutes, one that failed kept in
 the error color, one that finished and one stopped with `TaskStop` leaving, a
 background subagent on the agents row alone, a command with no description
 listed by its command, the card with each command under its task, the row
-staying once the turn had ended, and `+N` at a narrow width. Not watched
-there: a monitor or a workflow, a stop made from the app's own panel, the
-three labels at one width in the mono face, and a failed agent or task
-standing first on its row.
+staying once the turn had ended, `+N` at a narrow width, a task leaving the
+moment it was stopped from the app's own panel, the three labels at one width
+in the mono face, and a failed task standing first on its row, at a narrow
+width too. Not watched there: a monitor or a workflow, and a failed agent
+standing first.
 A headless session of 2.1.331 carrying the checkout wrote the expected list at
 each step: a command starting, one completing inside a foreground call, one
 failing and keeping its mark through the turn's end, one stopped, a background
@@ -238,10 +239,11 @@ only when it is delivered, which for a task that ended as a turn was closing
 is after that turn's `classic.Stop`: read from there, a failure would arrive
 after the list had already dropped the task.
 
-Not measured: a monitor or a workflow from start to end, a command moved to
-the background with ctrl+b, and a stop from the desktop app's own panel. In
-the desktop app the row these events draw was watched; the events themselves
-were logged only headless.
+Not measured: a monitor or a workflow from start to end, and a command moved
+to the background with ctrl+b. In the desktop app the row these events draw
+was watched; the events themselves were logged only headless. So a task
+stopped from the app's own panel was seen to leave the row at once, and which
+of the events above carried that stop is not known.
 
 ## `plan.ts`, `tasks.ts` and `rows.ts` stay plain
 
