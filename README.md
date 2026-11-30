@@ -152,10 +152,9 @@ to disk or to the per-plugin store, and nothing outlives the session.
   monitor or a workflow from the list the engine gives as a turn ends, so one
   that starts and ends inside a single turn is never shown, and one that is
   shown has no minutes.
-- **The tasks row is measured, not yet watched.** Its events were measured in
-  headless sessions of Claude Code 2.1.331, with commands and subagents; a
-  monitor and a workflow were not run. Its drawing is covered by the tests,
-  and no surface has shown it to a person.
+- **A monitor and a workflow have not been run.** The tasks row was measured
+  and watched with commands and subagents. The two other kinds reach it only
+  through the list a turn's end carries, by the engine's types.
 - **Minutes move on the timer.** A count such as `3m` is redrawn every 30
   seconds, on a spawn, and when a turn ends.
 - **The app can hide the band.** While one of the desktop app's question boxes

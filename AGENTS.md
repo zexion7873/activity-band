@@ -174,8 +174,14 @@ face at the title size, one size as each other. Not watched there: `12/30
 done`, a run written in hours, a failed agent kept on the row, `quiet`, and
 the toast on a refusal.
 In a real terminal no row has been watched.
-The tasks row and its card have been watched nowhere. The tests pin them, and
-a headless session of 2.1.331 carrying the checkout wrote the expected list at
+The tasks row and its card have been watched in the desktop app as well: a
+command listed by its description with its minutes, one that failed kept in
+the error color, one that finished and one stopped with `TaskStop` leaving, a
+background subagent on the agents row alone, a command with no description
+listed by its command, the card with each command under its task, the row
+staying once the turn had ended, and `+N` at a narrow width. Not watched
+there: a monitor or a workflow, and a stop made from the app's own panel.
+A headless session of 2.1.331 carrying the checkout wrote the expected list at
 each step: a command starting, one completing inside a foreground call, one
 failing and keeping its mark through the turn's end, one stopped, a background
 subagent left out, and a subagent's own command listed from its start to its
@@ -223,8 +229,9 @@ is after that turn's `classic.Stop`: read from there, a failure would arrive
 after the list had already dropped the task.
 
 Not measured: a monitor or a workflow from start to end, a command moved to
-the background with ctrl+b, a stop from the desktop app's own panel, and any
-of this on a surface a person looks at.
+the background with ctrl+b, and a stop from the desktop app's own panel. In
+the desktop app the row these events draw was watched; the events themselves
+were logged only headless.
 
 ## `plan.ts`, `tasks.ts` and `rows.ts` stay plain
 
