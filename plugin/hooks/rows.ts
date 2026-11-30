@@ -13,6 +13,9 @@ const MARK = { completed: '▰', in_progress: '▶', pending: '▱' } as const
 const marked = (style: TextProps): TextProps => ({ ...style, mono: true, size: 'title' })
 const PAUSE = '‖'
 const DIM: TextProps = { dimColor: true }
+// The labels share a width in the mono face, so every row starts in one column under a proportional face too.
+const LABEL = 7
+const named = (name: string): Span => [name.padEnd(LABEL), { dimColor: true, mono: true }]
 // A failure is the one news on a row, so it stands where no `+N` can hold it.
 const failedFirst = <T>(list: readonly T[], hasFailed: (item: T) => boolean): T[] => [
   ...list.filter(hasFailed),
@@ -107,7 +110,7 @@ export const planRow = (steps: readonly PlanStep[], isWorking: boolean, cols: nu
         )
   // Beside the marks a count reads as the number of the step after it, so it is written only in their place.
   const count = marks.length > 0 ? '' : `${done}/${steps.length} done`
-  const row: Span[] = [['plan ', DIM], ...marks]
+  const row: Span[] = [named('plan'), ...marks]
   if (count !== '') row.push([count, { dimColor: true, tabular: true }])
   if (current === undefined) {
     // Between two steps a stopped plan differs from a live one by brightness alone without it.
@@ -118,7 +121,7 @@ export const planRow = (steps: readonly PlanStep[], isWorking: boolean, cols: nu
   // A paused step is not running, and under a minute the time says nothing a new step does not.
   const since = isWorking ? current.startedAt : undefined
   const ran = since !== undefined && now - since >= 60_000 ? ` ${elapsed(now, since)}` : ''
-  const room = cols - 'plan '.length - marks.length - count.length - 3 - ran.length
+  const room = cols - LABEL - marks.length - count.length - 3 - ran.length
   const label = clip(current.content, room)
   row.push([` ${isWorking ? MARK.in_progress : PAUSE} `, tone('claude')], [label, isWorking ? { weight: 'semibold' } : DIM])
   if (ran !== '') row.push([ran, DIM])
@@ -162,8 +165,8 @@ export const nested = (list: readonly ActivityAgent[]): [agent: ActivityAgent, d
 // `type` is empty for one that names no type; `tail` carries its leading space, or is empty.
 type Entry = { type: string; description: string; tail: string; tailStyle: TextProps; isViewed: boolean }
 
-const listRow = (label: string, list: readonly Entry[], cols: number): Span[] => {
-  const head = `${label} ${list.length} `
+const listRow = (name: string, list: readonly Entry[], cols: number): Span[] => {
+  const count = `${list.length} `
   const typed = (a: Entry) => (a.type === '' ? '' : `${a.type}: `)
   const need = (a: Entry) => Math.min(cells(a.description), MIN_TEXT)
   const more = (shown: number) => (shown < list.length ? ` +${list.length - shown}` : '')
@@ -173,14 +176,14 @@ const listRow = (label: string, list: readonly Entry[], cols: number): Span[] =>
       .slice(0, shown)
       .reduce(
         (left, a) => left - cells(typed(a)) - need(a) - cells(a.tail),
-        cols - head.length - more(shown).length - SEP.length * (shown - 1),
+        cols - LABEL - count.length - more(shown).length - SEP.length * (shown - 1),
       )
 
   let shown = list.length
   while (shown > 1 && spare(shown) < 0) shown -= 1
   let extra = spare(shown)
 
-  const row: Span[] = [[head, { dimColor: true, tabular: true }]]
+  const row: Span[] = [named(name), [count, { dimColor: true, tabular: true }]]
   list.slice(0, shown).forEach((a, i) => {
     // Short of room, which only the last entry left can be, the type is cut and then dropped before the description.
     const typeRoom = cells(a.type) + extra
