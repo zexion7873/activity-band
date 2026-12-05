@@ -20,8 +20,9 @@ Only the latest version on `main`. There are no maintenance branches.
 Worth knowing before you decide whether something is in scope.
 
 - It reads the arguments of two tool calls the desktop app makes for Claude:
-  the task list (each step's text and status) and the turn's wrap-up, of which
-  it uses only whether the call succeeded.
+  the task list (each step's text and status, or which steps to finish and
+  which to start) and the turn's wrap-up, of which it uses only whether the
+  call succeeded.
 - It reads the session's agent list: each agent's id, type, description,
   latest progress summary, status, start time, parent agent, model, context
   window, cost estimate, token count with its recent readings, and the time

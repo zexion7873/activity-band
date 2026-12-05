@@ -21,7 +21,7 @@ install and hope.
 
 The plan row follows a task-list tool that only the desktop app gives Claude.
 If the user works in a terminal alone, tell them before installing that they
-get the agents row and no plan row.
+get the agents row and the tasks row, and no plan row.
 
 ## 3. Install
 
