@@ -85,7 +85,10 @@ says otherwise.
   without them says `12/30 done`.
 - **Let the marks give way before the step in progress.** A plan whose marks
   would take more than a quarter of the row is drawn with its count alone: the
-  two say the same thing, and the step's text is what the row is for.
+  two say the same thing, and the step's text is what the row is for. Only
+  where the count is the narrower of the two: `1/5 done` takes more of the row
+  than five marks, so a plan of eight steps or fewer keeps its marks at any
+  width.
 - **Draw the filled and the hollow mark in the mono face, at the title
   size.** The app's own font has neither `▰` nor `▱`; under a proportional
   face macOS borrows them from two fonts and the hollow one draws half again
@@ -211,7 +214,8 @@ on the agent on screen and `← main conversation`, every line of an agent as a
 button in one column, a long description giving way to the minutes beside it,
 and `▰` and `▱` in the mono
 face at the title size, one size as each other. Not watched there: `12/30
-done`, a run written in hours, a failed agent kept on the row, `quiet`, and
+done`, a short plan keeping its marks where a longer one gives them up, a run
+written in hours, a failed agent kept on the row, `quiet`, and
 the toast on a refusal. Nor, in the agents card, the facts line cut at its
 type.
 In a real terminal no row has been watched.
