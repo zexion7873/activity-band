@@ -25,10 +25,9 @@ says otherwise.
 - **Draw nothing with no plan, no agent at work and no background task.** An
   empty `plan 0/0` reads as a broken mod. A task whose five minutes as
   `failed` have run out is no task.
-- **Record only a call that went through.** A plan call that was refused
-  changes nothing. The same guard skips one that errored, which no test covers
-  for a plan call. A background command that was refused, or that errored, is
-  no task, and each has its test.
+- **Record only a call that went through.** A plan call that was refused, or
+  that errored, changes nothing, an update and a wrap-up alike. A background
+  command that was refused, or that errored, is no task.
 - **Never fail what it watches.** The `tool.call`, `agent.spawn`, `turn.start`,
   `turn.complete`, `session.append` and `classic.Stop` hooks return the result
   of `next(e)` whatever happens to their own recording, and the timer's read fails nothing either: each write
@@ -63,7 +62,6 @@ says otherwise.
   person's own input, no agent holds the id, the view moved meanwhile) and
   does not throw; the reason goes to a toast.
 - **Step aside for a survey.** `e.props.hasSurvey` returns `below` untouched.
-  No test yet.
 - **Draw a plan as paused when no turn is running.** A turn that stops before
   its wrap-up leaves steps undone; with `e.props.isWorking` false the row is
   dim and `‖` stands where `▶` would claim work nobody is doing. The mark is

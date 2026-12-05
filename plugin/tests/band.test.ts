@@ -164,6 +164,26 @@ test('a refused plan call changes nothing', async ($, on) => {
   await ui.unmount()
 })
 
+test('a plan call that errored, or a wrap-up that was refused, changes nothing', async ($, on) => {
+  mock.clock(on, { now: NOW })
+  let answer: Record<string, unknown> = { result: {} }
+  on('tool.call', () => answer as never)
+  on('ui.render', ($, e) => $.ui.resolve(e).Box({}))
+  await call($, UPDATE_PLAN, { items: PLAN })
+  expect(await rows($)).toEqual(['plan   ▰▱▱ ▶ write the fix → run the tests'])
+
+  // An advance that errored finished no step, and a wrap-up that errored checked none off.
+  answer = { result: {}, isError: true }
+  await call($, UPDATE_PLAN, { advance: true })
+  expect(await rows($)).toEqual(['plan   ▰▱▱ ▶ write the fix → run the tests'])
+  await call($, WRAP_UP, { recap: 'done' })
+  expect(await rows($)).toEqual(['plan   ▰▱▱ ▶ write the fix → run the tests'])
+
+  answer = { deny: 'no' }
+  await call($, WRAP_UP, { recap: 'done' })
+  expect(await rows($)).toEqual(['plan   ▰▱▱ ▶ write the fix → run the tests'])
+})
+
 test('band draws nothing with no plan and no agent at work', async ($, on) => {
   mock.clock(on, { now: NOW })
   engine(on)
@@ -205,6 +225,29 @@ test('band draws what is beneath first, above its own rows', async ($, on) => {
     await ui.unmount()
   }
   expect(drawn).toEqual({ terminal: [true, ['engine', 'Text']], desktop: [true, ['engine', 'Box']] })
+})
+
+test('band steps aside for a survey: none of its rows, and what is beneath as it was', async ($, on) => {
+  mock.clock(on, { now: NOW })
+  on('tool.call', () => ({ result: {} }))
+  await call($, UPDATE_PLAN, { items: PLAN })
+
+  // The same plan with and without a survey on screen: the flag alone takes the row away.
+  const drawn: Record<string, unknown> = {}
+  for (const surface of ['terminal', 'desktop'] as const) {
+    for (const hasSurvey of [false, true]) {
+      const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, hasSurvey }, surface })
+      const band = (await ui.findAll({ type: 'Text' })).filter(t => t.text.startsWith('plan'))
+      drawn[`${surface}, survey ${hasSurvey}`] = [await ui.keepsBeneath(), band.length > 0]
+      await ui.unmount()
+    }
+  }
+  expect(drawn).toEqual({
+    'terminal, survey false': [true, true],
+    'terminal, survey true': [true, false],
+    'desktop, survey false': [true, true],
+    'desktop, survey true': [true, false],
+  })
 })
 
 test('agents row counts the agents at work and leaves out a finished one', async ($, on) => {
