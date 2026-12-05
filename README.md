@@ -122,7 +122,7 @@ plugin.
 | --- | --- | --- |
 | `session.start` | nothing | starts a 30 second timer that re-reads the agent list |
 | `turn.start` | only whether the turn is the main conversation's or a subagent's | marks the kept plan as left by an earlier turn, which draws it paused; the turn starts as it would |
-| `tool.call` (the desktop app's `update_plan`) | the call's arguments, after it ran: each step's text and status; and the clock, to note when a step became in progress | the plan kept in the session's state, and clears that mark; the call and its result pass through untouched |
+| `tool.call` (the desktop app's `update_plan`) | the call's arguments, after it ran: each step's text and status, or which steps to finish and which to start; and the clock, to note when a step became in progress | the plan kept in the session's state, and clears that mark; the call and its result pass through untouched |
 | `tool.call` (the desktop app's `wrap_up`) | only whether the call succeeded | marks every step done, which empties the plan row |
 | `tool.call` (`Bash`) | the call's result, after it ran: whether the command went to the background and, when it did, its task id, the command and its description; and the clock | adds the task to the list kept in the session's state; the call's result is untouched |
 | `tool.call` (`TaskStop`) | the id of the task the call stopped, after it ran | drops that task from the list |
@@ -161,8 +161,9 @@ to disk or to the per-plugin store, and nothing outlives the session.
   through the list a turn's end carries, by the engine's types.
 - **Minutes move on the timer.** A count such as `3m` is redrawn every 30
   seconds, on a spawn, and when a turn ends.
-- **The app can hide the band.** While one of the desktop app's question boxes
-  waits for an answer, the app hides every band, this one included.
+- **A question box hides the band.** While one of the desktop app's question
+  boxes waits for an answer, no band is on screen, this one included. The band
+  also steps aside whenever the engine says a survey holds its place.
 - **`quiet` is a measurement, not a verdict.** It means the agent's loop has
   sent no request for that long while its token count stood still. A long
   build or test run reads `quiet` and is healthy, and one that hung reads the
