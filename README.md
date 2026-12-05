@@ -35,7 +35,8 @@ tasks  2 watch the run on main 2m · monitor: tail the server log
   in progress with how long it has been so (from a minute on), and the next
   step when the row has room for it. A plan too
   long for its marks to fit in a quarter of the row shows a count in their
-  place, as `12/30 done`. It is drawn while a plan has a step
+  place, as `12/30 done`; a plan of eight steps or fewer keeps its marks,
+  which are no wider than its count. It is drawn while a plan has a step
   left, and leaves when the turn wraps up. A turn that stops before its
   wrap-up leaves the row dimmed, with `‖` in place of `▶`, and it stays that
   way through later turns until one of them updates the plan.

@@ -96,9 +96,11 @@ export const planRow = (steps: readonly PlanStep[], isWorking: boolean, cols: nu
   const tone = (color: string): TextProps => (isWorking ? { color } : DIM)
   const current = steps.find(s => s.status === 'in_progress')
   const done = steps.filter(s => s.status === 'completed').length
+  const tally = `${done}/${steps.length} done`
   // Marks past a quarter of the row take the room of the step in progress, and the count already says what they say.
+  // A count no narrower than the marks would give the step nothing, so a short plan keeps them.
   const marks =
-    steps.length * 4 > cols
+    steps.length * 4 > cols && tally.length < steps.length
       ? []
       : steps.map((s): Span =>
           s.status === 'completed'
@@ -106,7 +108,7 @@ export const planRow = (steps: readonly PlanStep[], isWorking: boolean, cols: nu
             : [MARK.pending, marked(s.status === 'in_progress' ? tone('claude') : DIM)],
         )
   // Beside the marks a count reads as the number of the step after it, so it is written only in their place.
-  const count = marks.length > 0 ? '' : `${done}/${steps.length} done`
+  const count = marks.length > 0 ? '' : tally
   const row: Span[] = [named('plan'), ...marks]
   if (count !== '') row.push([count, { dimColor: true, tabular: true }])
   if (current === undefined) {

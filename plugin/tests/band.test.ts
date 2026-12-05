@@ -511,6 +511,21 @@ test('plan row counts a step from the plan call that started it', async ($, on) 
   await ui.unmount()
 })
 
+test('plan row keeps its marks where the count would be no narrower than they are', () => {
+  const plan = (length: number): PlanStep[] =>
+    Array.from({ length }, (_, i) => ({ content: 'write the fix', status: i === 0 ? 'completed' : i === 1 ? 'in_progress' : 'pending' }))
+  const at = (length: number, cols: number) => text(planRow(plan(length), true, cols, NOW))
+  // A count is eight cells here: wider than five marks, as wide as eight, narrower than nine.
+  // Only the nine give way, and only past a quarter of the row.
+  expect({ '5 at 20': at(5, 20), '5 at 19': at(5, 19), '8 at 31': at(8, 31), '9 at 35': at(9, 35), '9 at 36': at(9, 36) }).toEqual({
+    '5 at 20': 'plan   ▰▱▱▱▱ ▶ writ…',
+    '5 at 19': 'plan   ▰▱▱▱▱ ▶ wri…',
+    '8 at 31': 'plan   ▰▱▱▱▱▱▱▱ ▶ write the fix',
+    '9 at 35': 'plan   1/9 done ▶ write the fix',
+    '9 at 36': 'plan   ▰▱▱▱▱▱▱▱▱ ▶ write the fix',
+  })
+})
+
 test('plan row gives its marks up for a count before the step in progress loses its room', () => {
   expect(text(planRow(LONG_PLAN, true, 100, NOW))).toBe(
     'plan   12/30 done ▶ step number 13 with a longer description → step number 14 with a longer descrip…',
