@@ -69,6 +69,16 @@ const engine = (on: On) => {
 
 const text = (row: readonly Span[]) => row.map(([t]) => t).join('')
 
+// What `find` hands back as an element's children: the tree as drawn, each a string or an element with children of its own.
+type Drawn = string | { type: string; props?: Record<string, unknown>; children?: Drawn[] }
+const inside = (el: Drawn | { children: unknown[] } | undefined): Drawn[] =>
+  typeof el === 'object' ? ((el.children ?? []) as Drawn[]) : []
+const tag = (node: Drawn | undefined) => (typeof node === 'object' ? node.type : typeof node)
+const prop = (node: Drawn | undefined, name: string) => (typeof node === 'object' ? node.props?.[name] : undefined)
+// A Button of a label alone has no children.
+const said = (node: Drawn | undefined): string =>
+  typeof node !== 'object' ? (node ?? '') : inside(node).length > 0 ? inside(node).map(said).join('') : String(prop(node, 'label') ?? '')
+
 const working = (type: string, description: string, status: string, minutesAgo: number): ActivityAgent => ({
   id: `${type}:${description}`,
   type,
@@ -88,6 +98,18 @@ const TWO_AGENTS = [
   working('Explore', 'map the hooks', 'running', 3),
 ]
 const LONG_TYPE = [working('some-plugin:very-long-agent-type-name', 'do the thing', 'running', 1)]
+
+const WIDE_FIX = '把殭屍列修好並補上測試'
+const WIDE_PLAN: PlanStep[] = [
+  { content: '讀程式碼', status: 'completed' },
+  { content: WIDE_FIX, status: 'in_progress', startedAt: NOW - 200 * 60_000 },
+  { content: '跑測試', status: 'pending' },
+]
+const WIDE_AGENTS = [working('一般用途', WIDE_FIX, 'waiting', 5), working('Explore', '讀程式碼', 'running', 3)]
+const WIDE_TASKS: ActivityTask[] = [
+  { id: 'b1', type: 'shell', description: '跑測試', startTime: NOW - 180_000 },
+  { id: 'b2', type: 'shell', description: WIDE_FIX, startTime: NOW - 60_000 },
+]
 
 test('plan row shows its marks and the step in progress, and follows an advance', async ($, on) => {
   mock.clock(on, { now: NOW })
@@ -142,6 +164,26 @@ test('a refused plan call changes nothing', async ($, on) => {
   await ui.unmount()
 })
 
+test('a plan call that errored, or a wrap-up that was refused, changes nothing', async ($, on) => {
+  mock.clock(on, { now: NOW })
+  let answer: Record<string, unknown> = { result: {} }
+  on('tool.call', () => answer as never)
+  on('ui.render', ($, e) => $.ui.resolve(e).Box({}))
+  await call($, UPDATE_PLAN, { items: PLAN })
+  expect(await rows($)).toEqual(['plan   ▰▱▱ ▶ write the fix → run the tests'])
+
+  // An advance that errored finished no step, and a wrap-up that errored checked none off.
+  answer = { result: {}, isError: true }
+  await call($, UPDATE_PLAN, { advance: true })
+  expect(await rows($)).toEqual(['plan   ▰▱▱ ▶ write the fix → run the tests'])
+  await call($, WRAP_UP, { recap: 'done' })
+  expect(await rows($)).toEqual(['plan   ▰▱▱ ▶ write the fix → run the tests'])
+
+  answer = { deny: 'no' }
+  await call($, WRAP_UP, { recap: 'done' })
+  expect(await rows($)).toEqual(['plan   ▰▱▱ ▶ write the fix → run the tests'])
+})
+
 test('band draws nothing with no plan and no agent at work', async ($, on) => {
   mock.clock(on, { now: NOW })
   engine(on)
@@ -153,7 +195,7 @@ test('band draws nothing with no plan and no agent at work', async ($, on) => {
   }
 })
 
-test('band keeps what the plugins beneath it drew', async ($, on) => {
+test('band is drawn with what another hook drew at its site', async ($, on) => {
   mock.clock(on, { now: NOW })
   on('tool.call', () => ({ result: {} }))
   on('ui.render', ($, e) => {
@@ -168,6 +210,44 @@ test('band keeps what the plugins beneath it drew', async ($, on) => {
     expect(await ui.find({ type: 'Text', text: /plan   ▰▱▱ ▶/ })).toBeDefined()
     await ui.unmount()
   }
+})
+
+test('band draws what is beneath first, above its own rows', async ($, on) => {
+  mock.clock(on, { now: NOW })
+  on('tool.call', () => ({ result: {} }))
+  await call($, UPDATE_PLAN, { items: PLAN })
+
+  // With no render hook of the test's own the tree is the band's Box: what `next(e)` answered, then the plan row.
+  const drawn: Record<string, unknown> = {}
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ ...BAND, surface })
+    drawn[surface] = [await ui.keepsBeneath(), inside(await ui.find({ type: 'Box' })).map(tag)]
+    await ui.unmount()
+  }
+  expect(drawn).toEqual({ terminal: [true, ['engine', 'Text']], desktop: [true, ['engine', 'Box']] })
+})
+
+test('band steps aside for a survey: none of its rows, and what is beneath as it was', async ($, on) => {
+  mock.clock(on, { now: NOW })
+  on('tool.call', () => ({ result: {} }))
+  await call($, UPDATE_PLAN, { items: PLAN })
+
+  // The same plan with and without a survey on screen: the flag alone takes the row away.
+  const drawn: Record<string, unknown> = {}
+  for (const surface of ['terminal', 'desktop'] as const) {
+    for (const hasSurvey of [false, true]) {
+      const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, hasSurvey }, surface })
+      const band = (await ui.findAll({ type: 'Text' })).filter(t => t.text.startsWith('plan'))
+      drawn[`${surface}, survey ${hasSurvey}`] = [await ui.keepsBeneath(), band.length > 0]
+      await ui.unmount()
+    }
+  }
+  expect(drawn).toEqual({
+    'terminal, survey false': [true, true],
+    'terminal, survey true': [true, false],
+    'desktop, survey false': [true, true],
+    'desktop, survey true': [true, false],
+  })
 })
 
 test('agents row counts the agents at work and leaves out a finished one', async ($, on) => {
@@ -206,6 +286,22 @@ test('agents row leaves within a tick when an agent stops with no event', async 
   await clock.advance(30_000)
   expect(await ui.find({ type: 'Text' })).toBeUndefined()
   await ui.unmount()
+})
+
+test("agents row leaves at a subagent's own turn.complete, which already finds it completed", async ($, on) => {
+  mock.clock(on, { now: NOW })
+  engine(on)
+  let listed = [agent('a1', 'map the hooks', 'running', 3)]
+  on('agent.spawn', () => ({ agentId: 'a1', model: 'm' }))
+  on('agent.list', () => ({ value: listed }))
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  await $.agent.spawn(SPAWN)
+  expect(await rows($)).toEqual(['agents 1 Explore: map the hooks 3m'])
+
+  // No session was started, so no timer runs: the turn's end is all that reads the list again.
+  listed = [agent('a1', 'map the hooks', 'completed', 3)]
+  await $.turn.complete({ answer: 'mapped', durationMs: 1, isAborted: false, turnId: 't1', agentId: 'a1', reason: 'answer' })
+  expect(await rows($)).toEqual([])
 })
 
 test('agents row keeps an agent that failed or was stopped for five minutes, under its outcome', async ($, on) => {
@@ -259,7 +355,7 @@ test("a subagent's plan call is not the session's plan", async ($, on) => {
 
 test('terminal draws each row as one line cut at the edge', async ($, on) => {
   mock.clock(on, { now: NOW })
-  engine(on)
+  shells(on)
   on('agent.spawn', () => ({ agentId: 'a1', model: 'm' }))
   on('agent.list', () => ({ value: [agent('a1', 'map the hooks', 'running', 3)] }))
   await call($, UPDATE_PLAN, { items: PLAN })
@@ -272,6 +368,17 @@ test('terminal draws each row as one line cut at the edge', async ($, on) => {
     ['truncate-end', 'agents 1 Explore: map the hooks 3m'],
   ])
   await ui.unmount()
+
+  // Twenty columns hold none of the three whole: each is still one Text, its own text cut to the width.
+  await call($, 'Bash', WATCH)
+  const narrow = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns: 20 }, surface: 'terminal' })
+  const cut = (await narrow.findAll({ type: 'Text' })).filter(t => t.props.wrap !== undefined)
+  expect(cut.map(t => [t.props.wrap, t.text])).toEqual([
+    ['truncate-end', 'plan   ▰▱▱ ▶ write…'],
+    ['truncate-end', 'agents 1 map the… 3m'],
+    ['truncate-end', 'tasks  1 watch… <1m'],
+  ])
+  await narrow.unmount()
 })
 
 test('plan row goes dim and shows a pause mark when no turn is running', async ($, on) => {
@@ -302,6 +409,8 @@ test('plan row colors a finished step and the step in progress', async ($, on) =
     expect((await ui.find({ type: 'Text', text: /^ ▶ $/ }))?.props.color).toBe('claude')
     await ui.unmount()
   }
+  // The first `▰` found above is the row's; the card's is in the same color.
+  expect(stepLine(PLAN[0]!, true)[0]).toEqual(['▰', { color: 'success', mono: true, size: 'title' }])
 })
 
 test('plan row cuts a wide-character step by cells and drops the next step when narrow', async ($, on) => {
@@ -321,7 +430,7 @@ test('plan row cuts a wide-character step by cells and drops the next step when 
     await ui.unmount()
     return text
   }
-  // 11 cells of head, 19 left: nine two-cell characters and the ellipsis.
+  // 13 cells of head leave 17: eight two-cell characters and the ellipsis.
   expect(await row(30)).toBe('plan   ▰▱▱ ▶ 把殭屍列修好並補…')
   expect(await row(100)).toBe('plan   ▰▱▱ ▶ 把殭屍列修好並補上測試 → 跑測試')
 })
@@ -370,6 +479,16 @@ test('agents row shows as many agents as the width holds', async ($, on) => {
   expect(await row(100)).toBe(
     'agents 3 Explore: map the hooks 3m · Explore: read the tests 1m · Explore: check the docs 2m',
   )
+  // Each agent takes 24 cells, its type, twelve of description and its minutes: with label, count, separators
+  // and `+1` two come to 63, and three to 87. One column short of either, the last is folded away.
+  const at: (string | undefined)[] = []
+  for (const cols of [62, 63, 86, 87]) at.push(await row(cols))
+  expect(at).toEqual([
+    'agents 3 Explore: map the hooks 3m +2',
+    'agents 3 Explore: map the hoo… 3m · Explore: read the te… 1m +1',
+    'agents 3 Explore: map the hooks 3m · Explore: read the tests 1m +1',
+    'agents 3 Explore: map the hoo… 3m · Explore: read the te… 1m · Explore: check the d… 2m',
+  ])
 })
 
 test('desktop agents card names a failed agent in the error color', async ($, on) => {
@@ -406,6 +525,15 @@ test("desktop agents card adds an agent's progress line when it has one", async 
   const progress = (await ui.findAll({ type: 'Button' })).filter(b => b.key?.endsWith(':progress'))
   // a2's label is its description, which is no progress line.
   expect(progress.map(b => [b.key, b.text, b.props.dimColor])).toEqual([['view:a1:progress', 'Reading register.tsx', true]])
+  // Under the head line's row every line of an agent is a Button, and each of its Buttons is plain.
+  expect(inside(await ui.find({ type: 'Box', key: 'a1' })).map(tag)).toEqual(['Box', 'Button', 'Button'])
+  expect((await ui.findAll({ type: 'Button' })).map(b => [b.key, b.props.plain])).toEqual([
+    ['view:a1', true],
+    ['view:a1:facts', true],
+    ['view:a1:progress', true],
+    ['view:a2', true],
+    ['view:a2:facts', true],
+  ])
   // A progress line is dim; the description on the row and in the card's head line is not.
   const repeated = (await ui.findAll({ type: 'Text' })).filter(t => t.text === 'review the diff' && t.props.dimColor === true)
   expect(repeated).toEqual([])
@@ -486,6 +614,14 @@ test('a step is stamped when it becomes in progress, and keeps its stamp while i
     startedAt: LATER,
   })
   expect(applyPlan(first, { start: 2 }, LATER)[1]).toEqual({ content: 'write the fix', status: 'in_progress', startedAt: NOW })
+  // A step is the one it was by its text, not by its place: one moved down the list keeps its time,
+  // and another in the place it had starts its own.
+  const moved: PlanStep[] = [PLAN[0]!, { content: 'check the types', status: 'completed' }, PLAN[1]!, PLAN[2]!]
+  const replaced: PlanStep[] = [PLAN[0]!, { content: 'rewrite the loop', status: 'in_progress' }, PLAN[2]!]
+  expect([applyPlan(first, { items: moved }, LATER)[2], applyPlan(first, { items: replaced }, LATER)[1]]).toEqual([
+    { content: 'write the fix', status: 'in_progress', startedAt: NOW },
+    { content: 'rewrite the loop', status: 'in_progress', startedAt: LATER },
+  ])
 })
 
 test('plan row says how long the step in progress has run, from a minute on and while a turn runs', () => {
@@ -516,6 +652,15 @@ test('plan row gives its marks up for a count before the step in progress loses 
     'plan   12/30 done ▶ step number 13 with a longer description → step number 14 with a longer descrip…',
   )
   expect(text(planRow(LONG_PLAN, true, 40, NOW))).toBe('plan   12/30 done ▶ step number 13 with…')
+  // Twelve marks are a quarter of 48 columns and stay, with no count beside them; of 47 they are more, and the count stands in their place.
+  const twelve: PlanStep[] = Array.from({ length: 12 }, (_, i) => ({
+    content: 'write the fix',
+    status: i < 11 ? 'completed' : 'in_progress',
+  }))
+  expect([48, 47].map(cols => text(planRow(twelve, true, cols, NOW)))).toEqual([
+    'plan   ▰▰▰▰▰▰▰▰▰▰▰▱ ▶ write the fix',
+    'plan   11/12 done ▶ write the fix',
+  ])
 })
 
 test('plan row gives every step in progress the accent mark', () => {
@@ -526,6 +671,10 @@ test('plan row gives every step in progress the accent mark', () => {
   ]
   const marks = planRow(steps, true, 100, NOW).filter(([t]) => t === '▱')
   expect(marks.map(([, style]) => style?.color)).toEqual(['claude', 'claude', undefined])
+  // One step finished beside the two in progress: one filled mark on the row, and one in the card.
+  const mixed: PlanStep[] = [{ content: 'z', status: 'completed' }, ...steps]
+  const filled = (spans: Span[]) => spans.filter(([t]) => t === '▰').length
+  expect([filled(planRow(mixed, true, 100, NOW)), filled(mixed.flatMap(s => stepLine(s, true)))]).toEqual([1, 1])
 })
 
 test('the filled and the hollow mark are drawn in the mono face, on the row and in the card', () => {
@@ -570,6 +719,13 @@ test('agents row shows every agent whose description has room, and hands spare c
   )
   const uneven = ['lint', 'rewrite the allocation loop'].map(d => working('Explore', d, 'running', 1))
   expect(text(agentsRow(uneven, NOW, 60))).toBe('agents 2 Explore: lint 1m · Explore: rewrite the allocat… 1m')
+  // A short description needs its own four cells and a long one twelve: at 52 columns both have exactly that,
+  // in either order, and one column short the last agent is folded away.
+  const reversed = [...uneven].reverse()
+  expect([52, 51].map(cols => [text(agentsRow(uneven, NOW, cols)), text(agentsRow(reversed, NOW, cols))])).toEqual([
+    ['agents 2 Explore: lint 1m · Explore: rewrite the… 1m', 'agents 2 Explore: rewrite the… 1m · Explore: lint 1m'],
+    ['agents 2 Explore: lint 1m +1', 'agents 2 Explore: rewrite the allocation loop 1m +1'],
+  ])
 })
 
 test('agents row draws the type and the separator dim, and the description at full strength', () => {
@@ -609,6 +765,11 @@ test('agents row says quiet once a running agent has sent no request for two min
   expect(text(agentsRow([quietFor(2)], NOW, 100))).toBe('agents 1 Explore: map the hooks quiet 2m')
   expect(agentTail(quietFor(1.5), NOW)[0]).toBe('12m')
   expect(agentTail(quietFor(4), NOW)[0]).toBe('12m · quiet 4m')
+  // The word claims no fault: dim on the row and in the card, as the minutes it stands for are.
+  expect([agentsRow([quietFor(2)], NOW, 100).find(([t]) => t === ' quiet 2m')?.[1], agentTail(quietFor(4), NOW)[1]]).toEqual([
+    { dimColor: true },
+    { dimColor: true, tabular: true },
+  ])
 })
 
 test('agents card says a status only for an agent that is not running, and a failure in the error color', () => {
@@ -652,12 +813,29 @@ test('agents card gives type, context use, model and an estimated cost, each onl
   )
   // Only a leading `claude-` is dropped.
   expect(agentFacts({ ...a, model: 'us.anthropic.claude-haiku-5-5' })).toBe('us.anthropic.claude-haiku-5-5 · Explore')
+  // The row carries none of the three: with all of them known it reads as it does with none.
+  expect(text(agentsRow([{ ...a, contextPercent: 43, model: 'claude-haiku-5-5', costUsd: 0.1234 }], NOW, 100))).toBe(
+    'agents 1 Explore: map the hooks 3m',
+  )
 })
 
 test('agents card lists each agent under the one that spawned it', () => {
   const a = (id: string, parentId?: string): ActivityAgent => ({ ...working('Explore', id, 'running', 1), id, parentId })
   const list = [a('a1'), a('a2'), a('a3', 'a1'), a('a4', 'a3'), a('a5', 'not listed')]
   expect(nested(list).map(([agent, depth]) => [agent.id, depth])).toEqual([
+    ['a1', 0],
+    ['a3', 1],
+    ['a4', 2],
+    ['a2', 0],
+    ['a5', 0],
+  ])
+  // The row keeps the order listed, but for one that failed, which the card leaves under its parent.
+  const failed = list.map(agent => (agent.id === 'a3' ? { ...agent, status: 'failed' } : agent))
+  expect([text(agentsRow(list, NOW, 120)), text(agentsRow(failed, NOW, 120))]).toEqual([
+    'agents 5 Explore: a1 1m · Explore: a2 1m · Explore: a3 1m · Explore: a4 1m · Explore: a5 1m',
+    'agents 5 Explore: a3 failed 1m · Explore: a1 1m · Explore: a2 1m · Explore: a4 1m · Explore: a5 1m',
+  ])
+  expect(nested(failed).map(([agent, depth]) => [agent.id, depth])).toEqual([
     ['a1', 0],
     ['a3', 1],
     ['a4', 2],
@@ -693,7 +871,21 @@ test("desktop agents card draws an agent's facts under it, and a spawned agent i
   expect(indents).toEqual([0, 2])
   // The description's Button stands in a Box that can give way to the minutes beside it.
   expect((await ui.findAll({ type: 'Box' })).filter(b => b.props.minWidth === 0).length).toBe(2)
+  // The head line is a row of two: that Box, holding the Button and in it the description alone,
+  // then the minutes outside the Button, in a Box that cannot shrink. The facts are the line under the row.
+  const [head, under] = inside(await ui.find({ type: 'Box', key: 'a1' }))
+  const [name, minutes] = inside(head)
+  expect([prop(head, 'flexDirection'), inside(head).length]).toEqual(['row', 2])
+  expect([prop(name, 'minWidth'), inside(name).map(node => [tag(node), prop(node, 'key'), said(node)])]).toEqual([
+    0,
+    [['Button', 'view:a1', 'map the hooks']],
+  ])
+  expect([prop(minutes, 'flexShrink'), inside(minutes).map(node => [tag(node), said(node)])]).toEqual([0, [['Text', '3m']]])
+  expect([tag(under), prop(under, 'key')]).toEqual(['Button', 'view:a1:facts'])
   await ui.unmount()
+
+  // Context use, model and cost stay in the card: the row has none of them.
+  expect(await rows($, 'desktop')).toEqual(['agents 2 Explore: map the hooks 3m · Explore: read the tests 1m'])
 })
 
 test('desktop agents card opens an agent on a press, and says why when the view refuses', async ($, on) => {
@@ -711,7 +903,7 @@ test('desktop agents card opens an agent on a press, and says why when the view 
     return { value: undefined }
   })
   on('agent.spawn', () => ({ agentId: 'a1', model: 'm' }))
-  on('agent.list', () => ({ value: [agent('a1', 'map the hooks', 'running', 3)] }))
+  on('agent.list', () => ({ value: [agent('a1', 'map the hooks', 'running', 3, 'Reading register.tsx')] }))
   await $.agent.spawn(SPAWN)
 
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
@@ -722,10 +914,48 @@ test('desktop agents card opens an agent on a press, and says why when the view 
   // A press on the line under the description opens the same agent.
   await $.ui.press({ plugin: 'activity-band', key: 'view:a1:facts' })
   expect(asked).toEqual(['a1', 'a1'])
+  // And so does one on its progress line.
+  await $.ui.press({ plugin: 'activity-band', key: 'view:a1:progress' })
+  expect(asked).toEqual(['a1', 'a1', 'a1'])
 
   answer = { deny: 'the view moved meanwhile' }
   await $.ui.press({ plugin: 'activity-band', key: 'view:a1' })
   expect(toasts).toEqual(['the view moved meanwhile'])
+  await ui.unmount()
+})
+
+test('nothing the mod hears but a press moves the view', async ($, on) => {
+  const clock = mock.clock(on, { now: NOW })
+  shells(on)
+  const asked: unknown[] = []
+  on('ui.view', (_, e) => {
+    asked.push(e.agentId ?? 'main')
+    return { value: {} }
+  })
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  on('classic.Stop', () => ({}))
+  on('agent.spawn', () => ({ agentId: 'a1', model: 'm' }))
+  on('agent.list', () => ({ value: [agent('a1', 'map the hooks', 'running', 3)] }))
+
+  // Every event the mod hooks, each once, with an agent on screen the whole time.
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.turn.start({ text: 'map the hooks', turnId: 't1' })
+  await call($, UPDATE_PLAN, { items: PLAN })
+  await $.agent.spawn(SPAWN)
+  await call($, 'Bash', WATCH)
+  await call($, 'TaskStop', { task_id: 'b:another' })
+  await queue($, notice(WATCH_ID, 'failed'))
+  const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, view: { agentId: 'a1' } }, surface: 'desktop' })
+  await clock.advance(30_000)
+  await $.turn.complete({ answer: 'mapped', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
+  await $.classic.Stop({ stop_hook_active: false, background_tasks: [] })
+  await call($, WRAP_UP, { recap: 'done' })
+  expect(asked).toEqual([])
+
+  await $.ui.press({ plugin: 'activity-band', key: 'view:main' })
+  expect(asked).toEqual(['main'])
   await ui.unmount()
 })
 
@@ -779,6 +1009,29 @@ test('a run of an hour or more is written in hours', () => {
   expect(text(agentsRow([working('Explore', 'map the hooks', 'running', 200)], NOW, 100))).toBe(
     'agents 1 Explore: map the hooks 3h20m',
   )
+  // A step's time and a task's are written the same way.
+  expect([
+    text(planRow(applyPlan([], { items: PLAN }, NOW - 200 * 60_000), true, 100, NOW)),
+    text(tasksRow([{ id: 'b1', type: 'shell', description: 'watch the run on main', startTime: NOW - 200 * 60_000 }], NOW, 100)),
+  ]).toEqual(['plan   ▰▱▱ ▶ write the fix 3h20m → run the tests', 'tasks  1 watch the run on main 3h20m'])
+})
+
+test('a wide character counts two cells, and any other one', () => {
+  expect(['abc', '把殭屍列', 'かな', '한글', 'ＡＢ', '🚀', '▰▱▶‖…·→'].map(cells)).toEqual([3, 8, 4, 4, 4, 2, 7])
+})
+
+test('agents and tasks rows count a wide-character description in cells', () => {
+  // 21 cells of label, count, type and minutes leave 19 of 40: nine two-cell characters and the ellipsis.
+  expect(text(agentsRow([working('Explore', WIDE_FIX, 'running', 3)], NOW, 40))).toBe(
+    'agents 1 Explore: 把殭屍列修好並補上… 3m',
+  )
+  // Three two-cell characters need six cells and the long one twelve. At 40 columns four are spare and go to
+  // the long one; at 36 none is, and its twelve hold five characters and the ellipsis; at 35 it is folded away.
+  expect([40, 36, 35].map(cols => text(tasksRow(WIDE_TASKS, NOW, cols)))).toEqual([
+    'tasks  2 跑測試 3m · 把殭屍列修好並… 1m',
+    'tasks  2 跑測試 3m · 把殭屍列修… 1m',
+    'tasks  2 跑測試 3m +1',
+  ])
 })
 
 test('no row is wider than the width it was given', () => {
@@ -790,6 +1043,10 @@ test('no row is wider than the width it was given', () => {
   expect(over(cols => agentsRow(TWO_AGENTS, NOW, cols))).toEqual([])
   expect(over(cols => agentsRow(LONG_TYPE, NOW, cols))).toEqual([])
   expect(over(cols => tasksRow(TWO_TASKS, NOW, cols))).toEqual([])
+  // Wide characters too, one row with a wide type. `cells` is the code's own count, pinned by literals in its own test.
+  expect(over(cols => planRow(WIDE_PLAN, true, cols, NOW))).toEqual([])
+  expect(over(cols => agentsRow(WIDE_AGENTS, NOW, cols))).toEqual([])
+  expect(over(cols => tasksRow(WIDE_TASKS, NOW, cols))).toEqual([])
 })
 
 const WATCH = { command: 'gh run watch 7 --exit-status', description: 'watch the run on main', run_in_background: true }
@@ -842,6 +1099,9 @@ const TWO_TASKS: ActivityTask[] = [
 test('tasks row lists a command sent to the background, under the agents row, and none that ran in the foreground', async ($, on) => {
   const clock = mock.clock(on, { now: NOW })
   shells(on)
+  let listed: AgentInfo[] = []
+  on('agent.spawn', () => ({ agentId: 'a1', model: 'm' }))
+  on('agent.list', () => ({ value: listed }))
   await call($, 'Bash', { command: 'npm test', description: 'run the tests' })
   expect(await rows($)).toEqual([])
 
@@ -853,6 +1113,14 @@ test('tasks row lists a command sent to the background, under the agents row, an
 
   await clock.advance(180_000)
   expect((await rows($))[1]).toBe('tasks  1 watch the run on main 3m')
+
+  // An agent at work takes the row between the two: the tasks row is the one under the agents row.
+  listed = [agent('a1', 'map the hooks', 'running', 0)]
+  await $.agent.spawn(SPAWN)
+  expect({ terminal: await rows($, 'terminal'), desktop: await rows($, 'desktop') }).toEqual({
+    terminal: ['plan   ▰▱▱ ▶ write the fix 3m → run the tests', 'agents 1 Explore: map the hooks 3m', 'tasks  1 watch the run on main 3m'],
+    desktop: ['plan   ▰▱▱ ▶ write the fix 3m → run the tests', 'agents 1 Explore: map the hooks 3m', 'tasks  1 watch the run on main 3m'],
+  })
 })
 
 test('a background command with no description is listed by its command, on one line', async ($, on) => {
@@ -892,6 +1160,33 @@ test('a task leaves when its notice says it completed', async ($, on) => {
   expect(await rows($)).toEqual([])
 })
 
+test('a task leaves at its notice while another tool call is still running', async ($, on) => {
+  mock.clock(on, { now: NOW })
+  let begin = () => {}
+  let finish = () => {}
+  const begun = new Promise<void>(resolve => (begin = resolve))
+  const held = new Promise<void>(resolve => (finish = resolve))
+  // A foreground command here says when it has reached the engine, and answers only when the test lets it.
+  on('tool.call', async (_, e) => {
+    const sent = e as unknown as { command?: string; run_in_background?: boolean }
+    if (sent.run_in_background === true) return { result: { backgroundTaskId: `b:${sent.command}` } } as never
+    begin()
+    await held
+    return { result: {} } as never
+  })
+  on('ui.render', ($, e) => $.ui.resolve(e).Box({}))
+  await call($, 'Bash', WATCH)
+  expect(await rows($)).toEqual(['tasks  1 watch the run on main <1m'])
+
+  const running = call($, 'Bash', { command: 'npm test', description: 'run the tests' })
+  await begun
+  await queue($, notice(WATCH_ID, 'completed'))
+  expect(await rows($)).toEqual([])
+  finish()
+  await running
+  expect(await rows($)).toEqual([])
+})
+
 test('a task whose notice says it failed stays five minutes under that word, in the error color', async ($, on) => {
   const clock = mock.clock(on, { now: NOW })
   shells(on)
@@ -916,6 +1211,22 @@ test('a task whose notice says it failed stays five minutes under that word, in 
   expect(await rows($)).toEqual(FAILED)
   await clock.advance(30_000)
   expect(await rows($)).toEqual([])
+})
+
+test('a task whose notice says it ended in any way but failed leaves at once', async ($, on) => {
+  mock.clock(on, { now: NOW })
+  shells(on)
+  // Only `completed` and `failed` were measured from the engine; any other word is an end that is no news.
+  const left: Record<string, string[]> = {}
+  for (const status of ['killed', 'stopped']) {
+    await call($, 'Bash', WATCH)
+    await queue($, notice(WATCH_ID, status))
+    left[status] = await rows($)
+  }
+  expect(left).toEqual({ killed: [], stopped: [] })
+
+  const prev: ActivityTask[] = [TWO_TASKS[0]!]
+  expect(noticeTask(prev, notice('b1', 'killed'), NOW)).toEqual([])
 })
 
 test('a notice that reads otherwise, or that the engine did not write, changes nothing', async ($, on) => {
@@ -961,6 +1272,25 @@ test("a main turn's end drops a task no longer in flight and adds one the mod ne
     ],
   })
   expect(await rows($)).toEqual(['tasks  2 serve the app <1m · monitor: tail the server log'])
+})
+
+test("a background subagent a turn's end names is on the agents row, and stays off the tasks row", async ($, on) => {
+  mock.clock(on, { now: NOW })
+  shells(on)
+  on('classic.Stop', () => ({}))
+  on('agent.spawn', () => ({ agentId: 'a1', model: 'm' }))
+  on('agent.list', () => ({ value: [agent('a1', 'map the hooks', 'running', 3)] }))
+  await $.agent.spawn(SPAWN)
+  await call($, 'Bash', WATCH)
+
+  await $.classic.Stop({
+    stop_hook_active: false,
+    background_tasks: [
+      { id: WATCH_ID, type: 'shell', status: 'running', description: 'watch the run on main', command: 'gh run watch 7 --exit-status' },
+      { id: 'a1', type: 'subagent', status: 'running', description: 'map the hooks', agent_type: 'Explore' },
+    ],
+  })
+  expect(await rows($)).toEqual(['agents 1 Explore: map the hooks 3m', 'tasks  1 watch the run on main <1m'])
 })
 
 test('tasks row names only work that is not a shell, dim, and leaves the description at full strength', () => {
@@ -1028,5 +1358,10 @@ test('desktop tasks card gives each task its minutes and, under it, its command 
   expect([command?.props.dimColor, command?.props.mono]).toEqual([true, true])
   // One listed by its command does not say it twice: the command's own line is the dim one.
   expect((await ui.findAll({ type: 'Text', text: /^npm run dev$/ })).filter(t => t.props.dimColor === true)).toEqual([])
+  // In a task's Box its own line comes first, the description and its minutes, and the command is the line under it.
+  expect(inside(await ui.find({ type: 'Box', key: WATCH_ID })).map(node => [tag(node), said(node)])).toEqual([
+    ['Box', 'watch the run on main<1m'],
+    ['Text', 'gh run watch 7 --exit-status'],
+  ])
   await ui.unmount()
 })

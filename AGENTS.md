@@ -19,14 +19,15 @@ says otherwise.
 
 - **Render what is beneath.** The `AbovePrompt` hook awaits `next(e)` and
   returns it above its own rows; dropping it erases whatever another mod drew
-  on this row.
+  on this row. The test pins that the answer is kept and drawn first. No test
+  for what dropping it erases: in the harness another hook's drawing is a
+  part of its own and stays either way.
 - **Draw nothing with no plan, no agent at work and no background task.** An
   empty `plan 0/0` reads as a broken mod. A task whose five minutes as
   `failed` have run out is no task.
-- **Record only a call that went through.** A plan call that was refused
-  changes nothing. The same guard skips one that errored, which no test covers
-  for a plan call. A background command that was refused, or that errored, is
-  no task, and each has its test.
+- **Record only a call that went through.** A plan call that was refused, or
+  that errored, changes nothing, an update and a wrap-up alike. A background
+  command that was refused, or that errored, is no task.
 - **Never fail what it watches.** The `tool.call`, `agent.spawn`, `turn.start`,
   `turn.complete`, `session.append` and `classic.Stop` hooks return the result
   of `next(e)` whatever happens to their own recording, and the timer's read fails nothing either: each write
@@ -46,6 +47,8 @@ says otherwise.
 - **Keep the timer.** An agent can stop with no event this mod hears, and the
   elapsed minutes are computed while drawing, so `session.start` arms
   `$.clock.every(30_000, …)`.
+- **Write a run of an hour or more in hours.** `3h20m`, `3h` on the hour,
+  `<1m` under a minute: an agent's time, a task's and a step's alike.
 - **Keep each terminal row to one line.** Each row is one `Text` with
   `wrap="truncate-end"`; sibling Texts wrap into columns once the line
   overflows.
@@ -59,7 +62,6 @@ says otherwise.
   person's own input, no agent holds the id, the view moved meanwhile) and
   does not throw; the reason goes to a toast.
 - **Step aside for a survey.** `e.props.hasSurvey` returns `below` untouched.
-  No test yet.
 - **Draw a plan as paused when no turn is running.** A turn that stops before
   its wrap-up leaves steps undone; with `e.props.isWorking` false the row is
   dim and `‖` stands where `▶` would claim work nobody is doing. The mark is
@@ -76,7 +78,8 @@ says otherwise.
   a paused row, where nothing is running.
 - **Fill one mark for each finished step, no more.** Every step in progress is
   a hollow mark in the accent color, so the filled marks are the count of
-  finished steps and the row agrees with its card.
+  finished steps and the row agrees with its card. A filled mark is in the
+  success color while a turn runs, on the row and in the card.
 - **Write the count only in the marks' place.** Beside the marks, `2/5 ▶ write
   the fix` reads as "step 2 of 5", so a row with marks has no count, and one
   without them says `12/30 done`.
@@ -116,8 +119,8 @@ says otherwise.
   holds the description alone and stands in a Box that can give way
   (`minWidth={0}`), and the status and minutes stand beside it in a Box that
   cannot. None of the three rules is a documented interface; all were read
-  from the app's bundle. No test for the Box that keeps the minutes from
-  shrinking.
+  from the app's bundle. The tests pin the two Boxes and their props, not the
+  layout they are for.
 - **Make every line of an agent in the card a plain `Button`.** The desktop
   sets a plain `Button`'s label 10px in from its edge, which no sum of
   padding steps equals (measured on a screenshot; the stylesheet accounts
@@ -144,6 +147,9 @@ says otherwise.
   characters fit, so context use is written `ctx` and a model loses a leading
   `claude-`. The line is a `Button`'s label, which the app cuts at the card's
   edge, and the type is the one fact the row also gives.
+- **Say what an agent is doing under its facts in the card.** The first line
+  of its `label`, dim; none when the label is its description, which the head
+  line already says.
 - **Indent a spawned agent under its parent in the card.** One whose parent
   is not listed stands at the top; the row keeps the list's order, but for
   one that failed.
@@ -188,6 +194,7 @@ says otherwise.
   subagent, as `subagent`; it is on the agents row.
 - **Name a task's kind only when it is not a shell.** `monitor: tail the log`
   beside a bare description for a command, the kind dim like an agent's type.
+  The description is at full strength, as an agent's is.
 - **Say of a task in the card only what the row says.** Its minutes stand
   beside its description, after `failed` when it failed; a running task gets
   no word. Its command is under it in the mono face.
