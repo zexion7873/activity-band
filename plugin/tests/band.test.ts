@@ -3,7 +3,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
 import { applyPlan } from '../hooks/plan'
-import { agentFacts, agentHead, agentsRow, cells, elapsed, nested, planRow, stepLine, tasksRow } from '../hooks/rows'
+import { agentFacts, agentTail, agentsRow, cells, elapsed, nested, planRow, stepLine, taskName, taskTail, tasksRow } from '../hooks/rows'
 import type { Span } from '../hooks/rows'
 import { noticeTask } from '../hooks/tasks'
 import type { ActivityAgent, ActivityTask, PlanStep } from '../types'
@@ -385,8 +385,8 @@ test('desktop agents card names a failed agent in the error color', async ($, on
   await clock.advance(30_000)
 
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  expect(await ui.find({ type: 'Text', text: /^failed · Explore: map the hooks 3m$/ })).toBeDefined()
-  expect((await ui.find({ type: 'Text', text: /^failed$/ }))?.props.color).toBe('error')
+  // The row's own says ` failed 3m`, after a space.
+  expect((await ui.find({ type: 'Text', text: /^failed 3m$/ }))?.props.color).toBe('error')
   await ui.unmount()
 })
 
@@ -403,8 +403,9 @@ test("desktop agents card adds an agent's progress line when it has one", async 
   await $.agent.spawn(SPAWN)
 
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  expect(await ui.find({ type: 'Text', text: /^running · Explore: map the hooks 3m$/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /^Reading register\.tsx$/ })).toBeDefined()
+  const progress = (await ui.findAll({ type: 'Button' })).filter(b => b.key?.endsWith(':progress'))
+  // a2's label is its description, which is no progress line.
+  expect(progress.map(b => [b.key, b.text, b.props.dimColor])).toEqual([['view:a1:progress', 'Reading register.tsx', true]])
   // A progress line is dim; the description on the row and in the card's head line is not.
   const repeated = (await ui.findAll({ type: 'Text' })).filter(t => t.text === 'review the diff' && t.props.dimColor === true)
   expect(repeated).toEqual([])
@@ -420,11 +421,13 @@ test('desktop agents card draws only the description at full strength', async ($
 
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
   const texts = await ui.findAll({ type: 'Text' })
-  expect(texts.find(t => t.text === 'running')?.props.dimColor).toBe(true)
-  expect(texts.find(t => t.text === ' · Explore: ')?.props.dimColor).toBe(true)
   // One on the row and one in the card.
   expect(texts.filter(t => t.text === 'map the hooks' && t.props.dimColor === undefined).length).toBe(2)
-  expect(texts.filter(t => t.text === ' 3m' && t.props.dimColor === true).length).toBe(2)
+  expect(texts.find(t => t.text === '3m')?.props.dimColor).toBe(true)
+  expect(texts.some(t => t.text === 'running')).toBe(false)
+  // Its facts line, which with nothing else known is the type alone.
+  const facts = await ui.find({ type: 'Button', text: /^Explore$/ })
+  expect([facts?.key, facts?.props.dimColor]).toEqual(['view:a1:facts', true])
   await ui.unmount()
 })
 
@@ -604,8 +607,16 @@ test('agents row says quiet once a running agent has sent no request for two min
   })
   expect(text(agentsRow([quietFor(1.5)], NOW, 100))).toBe('agents 1 Explore: map the hooks 12m')
   expect(text(agentsRow([quietFor(2)], NOW, 100))).toBe('agents 1 Explore: map the hooks quiet 2m')
-  expect(text(agentHead(quietFor(1.5), NOW, false))).toBe('running · Explore: map the hooks 12m')
-  expect(text(agentHead(quietFor(4), NOW, false))).toBe('running · Explore: map the hooks 12m · quiet 4m')
+  expect(agentTail(quietFor(1.5), NOW)[0]).toBe('12m')
+  expect(agentTail(quietFor(4), NOW)[0]).toBe('12m · quiet 4m')
+})
+
+test('agents card says a status only for an agent that is not running, and a failure in the error color', () => {
+  const tail = (status: string) => agentTail(working('Explore', 'map the hooks', status, 5), NOW)
+  expect(tail('running')).toEqual(['5m', { dimColor: true, tabular: true }])
+  expect(tail('waiting')).toEqual(['waiting 5m', { dimColor: true, tabular: true }])
+  expect(tail('killed')).toEqual(['stopped 5m', { dimColor: true, tabular: true }])
+  expect(tail('failed')).toEqual(['failed 5m', { color: 'error', tabular: true }])
 })
 
 test('only a running agent whose token count stands still is quiet since its last request', async ($, on) => {
@@ -630,13 +641,17 @@ test('only a running agent whose token count stands still is quiet since its las
   await ui.unmount()
 })
 
-test('agents card gives context use, model and an estimated cost, each only when known', () => {
+test('agents card gives type, context use, model and an estimated cost, each only when known', () => {
   const a = working('Explore', 'map the hooks', 'running', 3)
-  expect(agentFacts(a)).toBe('')
-  expect(agentFacts({ ...a, model: 'claude-haiku-5-5' })).toBe('claude-haiku-5-5')
+  expect(agentFacts(a)).toBe('Explore')
+  expect(agentFacts({ ...a, type: '' })).toBe('')
+  expect(agentFacts({ ...a, model: 'claude-haiku-5-5' })).toBe('haiku-5-5 · Explore')
+  // The type is last: the card cuts the line's end.
   expect(agentFacts({ ...a, contextPercent: 43, model: 'claude-haiku-5-5', costUsd: 0.1234 })).toBe(
-    'context 43% · claude-haiku-5-5 · est. $0.12',
+    'ctx 43% · haiku-5-5 · est. $0.12 · Explore',
   )
+  // Only a leading `claude-` is dropped.
+  expect(agentFacts({ ...a, model: 'us.anthropic.claude-haiku-5-5' })).toBe('us.anthropic.claude-haiku-5-5 · Explore')
 })
 
 test('agents card lists each agent under the one that spawned it', () => {
@@ -671,10 +686,13 @@ test("desktop agents card draws an agent's facts under it, and a spawned agent i
   await $.agent.spawn(SPAWN)
 
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  const facts = await ui.find({ type: 'Text', text: /^context 43% · claude-haiku-5-5 · est\. \$0\.12$/ })
+  // A Button, as the description is: a Text cannot be set to start under a Button's label.
+  const facts = await ui.find({ type: 'Button', text: /^ctx 43% · haiku-5-5 · est\. \$0\.12 · Explore$/ })
   expect(facts?.props.dimColor).toBe(true)
   const indents = (await ui.findAll({ type: 'Box' })).map(b => b.props.paddingLeft).filter(n => n !== undefined)
   expect(indents).toEqual([0, 2])
+  // The description's Button stands in a Box that can give way to the minutes beside it.
+  expect((await ui.findAll({ type: 'Box' })).filter(b => b.props.minWidth === 0).length).toBe(2)
   await ui.unmount()
 })
 
@@ -700,6 +718,10 @@ test('desktop agents card opens an agent on a press, and says why when the view 
   await $.ui.press({ plugin: 'activity-band', key: 'view:a1' })
   expect(asked).toEqual(['a1'])
   expect(toasts).toEqual([])
+
+  // A press on the line under the description opens the same agent.
+  await $.ui.press({ plugin: 'activity-band', key: 'view:a1:facts' })
+  expect(asked).toEqual(['a1', 'a1'])
 
   answer = { deny: 'the view moved meanwhile' }
   await $.ui.press({ plugin: 'activity-band', key: 'view:a1' })
@@ -727,13 +749,19 @@ test('the agent on screen is marked, and its card offers the way back to the mai
   // Once on the row and once in the card.
   expect(texts.filter(t => t.text === 'read the tests').map(t => t.props.weight)).toEqual(['semibold', 'semibold'])
   expect(texts.filter(t => t.text === 'map the hooks').map(t => t.props.weight)).toEqual([undefined, undefined])
-  expect((await ui.findAll({ type: 'Button' })).map(b => b.key)).toEqual(['view:main', 'view:a1', 'view:a2'])
+  expect((await ui.findAll({ type: 'Button' })).map(b => b.key)).toEqual([
+    'view:main',
+    'view:a1',
+    'view:a1:facts',
+    'view:a2',
+    'view:a2:facts',
+  ])
   await $.ui.press({ plugin: 'activity-band', key: 'view:main' })
   expect(asked).toEqual(['main'])
   await ui.unmount()
 
   const main = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  expect((await main.findAll({ type: 'Button' })).map(b => b.key)).toEqual(['view:a1', 'view:a2'])
+  expect((await main.findAll({ type: 'Button' })).map(b => b.key)).toEqual(['view:a1', 'view:a1:facts', 'view:a2', 'view:a2:facts'])
   await main.unmount()
 
   // The terminal row stays one line of text: the mark, and no button.
@@ -973,7 +1001,18 @@ test('the three labels are one width, dim, in the mono face', () => {
   ])
 })
 
-test('desktop tasks card gives each task its state and, under it, its command', async ($, on) => {
+test('tasks card says that a task failed and its minutes, and nothing for a running one whose start is not known', () => {
+  const watch: ActivityTask = { id: 'b1', type: 'shell', description: 'watch the run on main', startTime: NOW - 180_000 }
+  const log: ActivityTask = { id: 'm1', type: 'monitor', description: 'tail the server log', failedAt: NOW - 60_000 }
+  expect(taskName(watch)).toEqual([['watch the run on main']])
+  expect(taskTail(watch, NOW)).toEqual(['3m', { dimColor: true, tabular: true }])
+  expect(taskName(log)).toEqual([['monitor: ', { dimColor: true }], ['tail the server log']])
+  expect(taskTail(log, NOW)).toEqual(['failed', { color: 'error', tabular: true }])
+  expect(taskTail({ ...log, startTime: NOW - 180_000 }, NOW)).toEqual(['failed 2m', { color: 'error', tabular: true }])
+  expect(taskTail({ id: 'b9', type: 'shell', description: 'serve the app' }, NOW)).toBeUndefined()
+})
+
+test('desktop tasks card gives each task its minutes and, under it, its command in the mono face', async ($, on) => {
   mock.clock(on, { now: NOW })
   shells(on)
   await call($, 'Bash', WATCH)
@@ -981,8 +1020,12 @@ test('desktop tasks card gives each task its state and, under it, its command', 
 
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
   const texts = (await ui.findAll({ type: 'Text' })).map(t => t.text)
-  expect(texts).toContain('running · watch the run on main <1m')
-  expect((await ui.find({ type: 'Text', text: /^gh run watch 7 --exit-status$/ }))?.props.dimColor).toBe(true)
+  expect(texts).toContain('watch the run on main')
+  // The row's own says ` <1m`, after a space.
+  expect(texts.filter(t => t === '<1m').length).toBe(2)
+  expect(texts.some(t => t.startsWith('running'))).toBe(false)
+  const command = await ui.find({ type: 'Text', text: /^gh run watch 7 --exit-status$/ })
+  expect([command?.props.dimColor, command?.props.mono]).toEqual([true, true])
   // One listed by its command does not say it twice: the command's own line is the dim one.
   expect((await ui.findAll({ type: 'Text', text: /^npm run dev$/ })).filter(t => t.props.dimColor === true)).toEqual([])
   await ui.unmount()

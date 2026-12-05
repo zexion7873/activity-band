@@ -83,16 +83,13 @@ const tail = (a: ActivityAgent, now: number) =>
 const statusStyle = (a: ActivityAgent): TextProps => (a.status === 'failed' ? { color: 'error' } : DIM)
 
 // The agent whose transcript is on screen is told from the rest by weight: a glyph for it would be one more font to borrow.
-const described = (description: string, isViewed: boolean): Span => (isViewed ? [description, { weight: 'semibold' }] : [description])
+export const described = (description: string, isViewed: boolean): Span => (isViewed ? [description, { weight: 'semibold' }] : [description])
 
-export const agentHead = (a: ActivityAgent, now: number, isViewed: boolean): Span[] => {
+// Beside an agent's description in the card: its status when it is not running, how long it has run, and how long it has been quiet.
+export const agentTail = (a: ActivityAgent, now: number): Span => {
   const still = quiet(a, now)
-  return [
-    [word(a), statusStyle(a)],
-    [`${SEP}${a.type}: `, DIM],
-    described(a.description, isViewed),
-    [` ${time(a, now)}${still === undefined ? '' : `${SEP}${still}`}`, DIM],
-  ]
+  const said = a.status === 'running' ? '' : `${word(a)} `
+  return [`${said}${time(a, now)}${still === undefined ? '' : `${SEP}${still}`}`, { ...statusStyle(a), tabular: true }]
 }
 
 export const planRow = (steps: readonly PlanStep[], isWorking: boolean, cols: number, now: number): Span[] => {
@@ -143,11 +140,13 @@ export const stepLine = (s: PlanStep, isWorking: boolean): Span[] => {
 }
 
 // The engine calls its cost an estimate and asks a mod that shows it to say so.
+// The desktop card cuts this line at about fifty characters: `ctx`, a model without its `claude-`, and the type last, where the cut falls.
 export const agentFacts = (a: ActivityAgent) =>
   [
-    a.contextPercent === undefined ? '' : `context ${a.contextPercent}%`,
-    a.model ?? '',
+    a.contextPercent === undefined ? '' : `ctx ${a.contextPercent}%`,
+    (a.model ?? '').replace(/^claude-/, ''),
     a.costUsd === undefined ? '' : `est. $${a.costUsd.toFixed(2)}`,
+    a.type,
   ]
     .filter(fact => fact !== '')
     .join(SEP)
@@ -223,12 +222,17 @@ const taskTime = (t: ActivityTask, now: number) => (t.startTime === undefined ? 
 
 const taskStyle = (t: ActivityTask): TextProps => (t.failedAt === undefined ? DIM : { color: 'error' })
 
-export const taskHead = (t: ActivityTask, now: number): Span[] => [
-  [t.failedAt === undefined ? 'running' : 'failed', taskStyle(t)],
-  [`${SEP}${taskType(t) === '' ? '' : `${taskType(t)}: `}`, DIM],
-  [t.description],
-  [taskTime(t, now), DIM],
-]
+// What follows a task's description: that it failed, and its minutes when its start is known.
+const taskEnd = (t: ActivityTask, now: number) => `${t.failedAt === undefined ? '' : ' failed'}${taskTime(t, now)}`
+
+export const taskName = (t: ActivityTask): Span[] =>
+  taskType(t) === '' ? [[t.description]] : [[`${taskType(t)}: `, DIM], [t.description]]
+
+// Beside a task's description in the card; none for a running task whose start is not known.
+export const taskTail = (t: ActivityTask, now: number): Span | undefined => {
+  const end = taskEnd(t, now).trimStart()
+  return end === '' ? undefined : [end, { ...taskStyle(t), tabular: true }]
+}
 
 export const tasksRow = (list: readonly ActivityTask[], now: number, cols: number): Span[] =>
   listRow(
@@ -236,7 +240,7 @@ export const tasksRow = (list: readonly ActivityTask[], now: number, cols: numbe
     failedFirst(list, t => t.failedAt !== undefined).map(t => ({
       type: taskType(t),
       description: t.description,
-      tail: `${t.failedAt === undefined ? '' : ' failed'}${taskTime(t, now)}`,
+      tail: taskEnd(t, now),
       tailStyle: taskStyle(t),
       isViewed: false,
     })),

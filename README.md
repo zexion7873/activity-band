@@ -62,19 +62,22 @@ tasks  2 watch the run on main 2m · monitor: tail the server log
   minutes being how long it ran, and stands first on the row while it stays.
   The row leaves when nothing is left on it.
 - **A card on hover** (desktop app): every step with its mark (`▰` done, `▶` in
-  progress, `▱` pending) over the plan row; every working agent with its status
-  over the agents row, each one indented under the agent that spawned it;
-  every task over the tasks row, with its command under it.
-  Under an agent, when known: how much of its context window it has used, its
-  model and what it has cost so far (`context 43% · claude-haiku-5-5 · est.
-  $0.12`), then the first line of its latest progress summary. The cost is
-  Claude Code's own estimate at list prices, not a bill.
-- **Open an agent from the card** (desktop app): press an agent in the agents
-  card and the app shows its transcript, as picking it in the tasks list
-  does, so your next prompt goes to that agent. While an agent's transcript
-  is on screen its description is bold, on the row too, and the card starts
-  with `← main conversation` to go back. If the app declines to switch, its
-  reason appears as a toast.
+  progress, `▱` pending) over the plan row; every working agent over the
+  agents row, by its description with its minutes beside it (after its
+  status when it is not running), each one indented under the agent that
+  spawned it; every task over the tasks row, with its minutes beside it and
+  its command under it.
+  Under an agent: when known, how much of its context window it has used, its
+  model and what it has cost so far, then its type (`ctx 43% · haiku-5-5 ·
+  est. $0.12 · Explore`), and under that the first line of its latest
+  progress summary. The cost is Claude Code's own estimate at list prices,
+  not a bill.
+- **Open an agent from the card** (desktop app): press any line of an agent
+  in the agents card and the app shows its transcript, as picking it in the
+  tasks list does, so your next prompt goes to that agent. While an agent's
+  transcript is on screen its description is bold, on the row too, and the
+  card starts with `← main conversation` to go back. If the app declines to
+  switch, its reason appears as a toast.
 
 The three labels are one width, so every row starts in the same column.
 
