@@ -129,7 +129,7 @@ plugin.
 | `session.append` (records on the message queue) | only a record the engine wrote, and of it only a background task's notice: the task's id and whether it completed or failed; and the clock | drops that task from the list, or marks it failed; the record is stored as it would be |
 | `classic.Stop` | the engine's list of background work still in flight as a main turn ends: each one's id, kind, description and command; and the clock | sets the task list right by it; the turn ends as it would |
 | `agent.spawn`, `turn.complete`, the timer | the session's agent list: each agent's id, type, description, latest progress summary, status, start time, parent agent, model, context window, cost estimate, token count with its recent readings, and the time of its last request | the list of working agents kept in the session's state |
-| `ui.render` (`AbovePrompt`) | that state, the clock, the band's width, whether a turn is running and which transcript is on screen | draws the rows, with whatever another mod drew on this mod's row kept above them |
+| `ui.render` (`AbovePrompt`) | that state, the clock, the band's width, which surface it is drawn on, whether a turn is running, whether a survey holds the band and which transcript is on screen | draws the rows, with whatever another mod drew on this mod's row kept above them |
 | a press on an agent, or on `← main conversation`, in the agents card | nothing | asks the app to put that agent's transcript, or the main conversation, in the main view; shows the app's reason as a toast when it declines |
 
 All four values live in the session's state, in memory. Nothing is written
