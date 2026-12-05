@@ -107,23 +107,43 @@ says otherwise.
   description does, and a plugin's type can be any length.
 - **Leave an agent's description the one thing at full strength.** Its type,
   its status and minutes, and the separator between two agents are dim, on
-  the row and in the card's head line: `general-purpose` says the least and
-  comes first.
+  the row and in the card. On the row `general-purpose` says the least and
+  comes first; in the card it is the last word of the facts line.
+- **Keep an agent's minutes out of its button.** The desktop app's stylesheet
+  caps a hover card at 360px, cuts a `Button`'s label to one line at the
+  card's edge and lets no `Button` shrink: straight in a row Box it takes the
+  whole row and pushes what stands beside it off the card. So the head button
+  holds the description alone and stands in a Box that can give way
+  (`minWidth={0}`), and the status and minutes stand beside it in a Box that
+  cannot. None of the three rules is a documented interface; all were read
+  from the app's bundle. No test for the Box that keeps the minutes from
+  shrinking.
+- **Make every line of an agent in the card a plain `Button`.** The desktop
+  sets a plain `Button`'s label 10px in from its edge, which no sum of
+  padding steps equals (measured on a screenshot; the stylesheet accounts
+  for 6px of it), so a `Text` under one cannot start where its label does,
+  and a second `Button` does. A press on any line opens the agent.
 - **Call a running agent quiet only by what was measured.** `quiet 4m` takes
   the place of its minutes once its last request is two minutes old and every
   recent token reading equals the count; the card shows both. A long tool
   call is quiet and healthy, so the word is dim and claims no fault. Whether
   the count moves while one answer streams is unmeasured.
 - **Say an agent's status in a word.** One that is not running shows the word
-  before its minutes, dim like the minutes. `waiting` gets no color and no
+  before its minutes, dim like the minutes, on the row and in the card; a
+  running one shows its minutes alone. `waiting` gets no color and no
   place at the front: it is held on the agent's own background work, another
   agent or a plan's approval, and nothing on `AgentInfo` tells one from
   another (2.1.330), so a color would call for the person in cases that need
   nobody.
 - **Label an agent's cost an estimate, and keep its facts in the card.** The
-  engine asks a mod that shows `cost.usd` to say it is an estimate. Context
-  use, model and cost are a dim line under the agent in the card, each left
-  out when the engine has none; the row carries none of them.
+  engine asks a mod that shows `cost.usd` to say it is an estimate. Its
+  context use, model, cost and type are one dim line under the agent in the
+  card, each of the first three left out when the engine has none; the row
+  carries none of those three.
+- **Keep an agent's facts to one card line, its type last.** About fifty
+  characters fit, so context use is written `ctx` and a model loses a leading
+  `claude-`. The line is a `Button`'s label, which the app cuts at the card's
+  edge, and the type is the one fact the row also gives.
 - **Indent a spawned agent under its parent in the card.** One whose parent
   is not listed stands at the top; the row keeps the list's order, but for
   one that failed.
@@ -168,6 +188,9 @@ says otherwise.
   subagent, as `subagent`; it is on the agents row.
 - **Name a task's kind only when it is not a shell.** `monitor: tail the log`
   beside a bare description for a command, the kind dim like an agent's type.
+- **Say of a task in the card only what the row says.** Its minutes stand
+  beside its description, after `failed` when it failed; a running task gets
+  no word. Its command is under it in the mono face.
 
 Both hover cards are pinned by tests and have been watched in the desktop app,
 with the colors, the paused row, a plan held paused through a later turn, the
@@ -177,16 +200,20 @@ the step in progress, the dim type, a dim `waiting`, a stopped agent kept on
 the row, the card's facts line and its indent for a spawned agent, and the
 card's buttons: how a `plain` `Button` draws there, the card staying open
 while the pointer moves onto one, a press that opens an agent, the bold mark
-on the agent on screen and `← main conversation`, and `▰` and `▱` in the mono
+on the agent on screen and `← main conversation`, every line of an agent as a
+button in one column, a long description giving way to the minutes beside it,
+and `▰` and `▱` in the mono
 face at the title size, one size as each other. Not watched there: `12/30
 done`, a run written in hours, a failed agent kept on the row, `quiet`, and
-the toast on a refusal.
+the toast on a refusal. Nor, in the agents card, the facts line cut at its
+type.
 In a real terminal no row has been watched.
 The tasks row and its card have been watched in the desktop app as well: a
 command listed by its description with its minutes, one that failed kept in
 the error color, one that finished and one stopped with `TaskStop` leaving, a
 background subagent on the agents row alone, a command with no description
-listed by its command, the card with each command under its task, the row
+listed by its command, the card with each command under its task in the mono
+face and each task's minutes at the card's right edge, the row
 staying once the turn had ended, `+N` at a narrow width, a task leaving the
 moment it was stopped from the app's own panel, the three labels at one width
 in the mono face, and a failed task standing first on its row, at a narrow

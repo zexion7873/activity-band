@@ -3,7 +3,7 @@ import type { AgentInfo, Hook, Register, TextProps } from 'claude-code'
 
 import type { ActivityAgent, ActivityTask, PlanStep } from '../types'
 import { applyPlan, finishPlan } from './plan'
-import { agentFacts, agentHead, agentsRow, clip, nested, planRow, stepLine, taskHead, tasksRow } from './rows'
+import { agentFacts, agentTail, agentsRow, clip, described, nested, planRow, stepLine, taskName, taskTail, tasksRow } from './rows'
 import type { Span } from './rows'
 import { noticeTask, reconcileTasks, shownTasks, startTask, stopTask } from './tasks'
 
@@ -169,15 +169,14 @@ export const register: Register = on => {
         if (shown.deny !== undefined) $.ui.toast(shown.deny)
       })
 
-    // One Text a row, cut at the edge: sibling Texts wrap into columns once the line overflows.
-    const line = (spans: Span[], props: TextProps & { key?: string }) => (
-      <Text {...props}>
-        {spans.map(([text, style = {}], i) => (
-          <Text key={`${i}`} {...style}>
-            {text}
-          </Text>
-        ))}
+    const one = ([text, style = {}]: Span, key?: string) => (
+      <Text key={key} {...style}>
+        {text}
       </Text>
+    )
+    // One Text a row, cut at the edge: sibling Texts wrap into columns once the line overflows.
+    const line =(spans: Span[], props: TextProps & { key?: string }) => (
+      <Text {...props}>{spans.map((span, i) => one(span, `${i}`))}</Text>
     )
     const planLine = hasPlan && line(planRow(steps, isLive, bodyColumns, now), { wrap: 'truncate-end' })
     const agentsLine = working.length > 0 && line(agentsRow(working, now, bodyColumns, viewed), { wrap: 'truncate-end' })
@@ -209,7 +208,7 @@ export const register: Register = on => {
         {working.length > 0 && (
           <Box key="agents" flexDirection="row" alignItems="center">
             {agentsLine}
-            <Box position="absolute" top={0} left={0} display="none" hover={{ display: 'flex' }} flexDirection="column">
+            <Box position="absolute" top={0} left={0} display="none" hover={{ display: 'flex' }} flexDirection="column" rowGap="xs">
               {viewed !== undefined && (
                 <Button key="view:main" plain dimColor onPress={() => show()}>
                   ← main conversation
@@ -220,11 +219,27 @@ export const register: Register = on => {
                 const facts = agentFacts(a)
                 return (
                   <Box key={a.id} flexDirection="column" paddingLeft={depth * 2}>
-                    <Button key={`view:${a.id}`} plain onPress={() => show(a.id)}>
-                      {line(agentHead(a, now, a.id === viewed), {})}
-                    </Button>
-                    {facts !== '' && <Text dimColor>{facts}</Text>}
-                    {summary !== '' && summary !== a.description && <Text dimColor>{clip(summary, CARD_COLS)}</Text>}
+                    {/* The desktop cuts a Button's label to one line at the card's edge, so the status and minutes stand beside it. */}
+                    <Box flexDirection="row" justifyContent="space-between" columnGap="sm">
+                      {/* A desktop Button does not shrink: straight in the row it takes the whole of it and pushes the minutes off the card. */}
+                      <Box minWidth={0}>
+                        <Button key={`view:${a.id}`} plain onPress={() => show(a.id)}>
+                          {one(described(a.description, a.id === viewed))}
+                        </Button>
+                      </Box>
+                      <Box flexShrink={0}>{one(agentTail(a, now))}</Box>
+                    </Box>
+                    {/* Buttons too: the desktop sets a plain Button's label in by more than any padding step, so only another starts under it. */}
+                    {facts !== '' && (
+                      <Button key={`view:${a.id}:facts`} plain dimColor onPress={() => show(a.id)}>
+                        {facts}
+                      </Button>
+                    )}
+                    {summary !== '' && summary !== a.description && (
+                      <Button key={`view:${a.id}:progress`} plain dimColor onPress={() => show(a.id)}>
+                        {clip(summary, CARD_COLS)}
+                      </Button>
+                    )}
                   </Box>
                 )
               })}
@@ -234,13 +249,23 @@ export const register: Register = on => {
         {jobs.length > 0 && (
           <Box key="tasks" flexDirection="row" alignItems="center">
             {tasksLine}
-            <Box position="absolute" top={0} left={0} display="none" hover={{ display: 'flex' }} flexDirection="column">
-              {jobs.map(t => (
-                <Box key={t.id} flexDirection="column">
-                  {line(taskHead(t, now), {})}
-                  {t.command !== undefined && t.command !== t.description && <Text dimColor>{clip(t.command, CARD_COLS)}</Text>}
-                </Box>
-              ))}
+            <Box position="absolute" top={0} left={0} display="none" hover={{ display: 'flex' }} flexDirection="column" rowGap="xs">
+              {jobs.map(t => {
+                const tail = taskTail(t, now)
+                return (
+                  <Box key={t.id} flexDirection="column">
+                    <Box flexDirection="row" justifyContent="space-between" columnGap="sm">
+                      {line(taskName(t), {})}
+                      {tail !== undefined && <Box flexShrink={0}>{one(tail)}</Box>}
+                    </Box>
+                    {t.command !== undefined && t.command !== t.description && (
+                      <Text dimColor mono>
+                        {clip(t.command, CARD_COLS)}
+                      </Text>
+                    )}
+                  </Box>
+                )
+              })}
             </Box>
           </Box>
         )}
