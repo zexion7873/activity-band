@@ -213,11 +213,13 @@ while the pointer moves onto one, a press that opens an agent, the bold mark
 on the agent on screen and `← main conversation`, every line of an agent as a
 button in one column, a long description giving way to the minutes beside it,
 and `▰` and `▱` in the mono
-face at the title size, one size as each other. Not watched there: `12/30
-done`, a short plan keeping its marks where a longer one gives them up, a run
-written in hours, a failed agent kept on the row, `quiet`, and
-the toast on a refusal. Nor, in the agents card, the facts line cut at its
-type.
+face at the title size, one size as each other.
+Other states have been watched there only as a preview: a scratch mod that
+draws this mod's own rows and cards from sample data, which shows the drawing
+and nothing of the events that lead to it. They are `12/30 done`, a short plan
+keeping its marks where a longer one gives them up, a run written in hours, a
+failed agent on the row and standing first, `quiet`, a monitor and a workflow
+on the tasks row, the toast on a refusal, and the facts line cut at its type.
 In a real terminal no row has been watched.
 The tasks row and its card have been watched in the desktop app as well: a
 command listed by its description with its minutes, one that failed kept in
@@ -228,8 +230,7 @@ face and each task's minutes at the card's right edge, the row
 staying once the turn had ended, `+N` at a narrow width, a task leaving the
 moment it was stopped from the app's own panel, the three labels at one width
 in the mono face, and a failed task standing first on its row, at a narrow
-width too. Not watched there: a monitor or a workflow, and a failed agent
-standing first.
+width too.
 A headless session of 2.1.331 carrying the checkout wrote the expected list at
 each step: a command starting, one completing inside a foreground call, one
 failing and keeping its mark through the turn's end, one stopped, a background
