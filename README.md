@@ -10,8 +10,8 @@
 Claude Code prompt, so you need not open a panel to see where a turn is.**
 
 [![License: MIT](https://img.shields.io/github/license/zexion7873/activity-band?style=flat)](LICENSE)
-[![Surface: desktop](https://img.shields.io/badge/surface-desktop-lightgrey?style=flat)](#limits)
-[![Network: none](https://img.shields.io/badge/network-none-brightgreen?style=flat)](#what-it-reads-and-writes)
+[![Surface: desktop](https://img.shields.io/badge/surface-desktop-lightgrey?style=flat)](#-limits)
+[![Network: none](https://img.shields.io/badge/network-none-brightgreen?style=flat)](#-what-it-reads-and-writes)
 
 No model calls. No network requests. No files written. No rewriting what the
 model reads.
@@ -20,75 +20,9 @@ model reads.
 
 ---
 
-The desktop app keeps a turn's task list under Claude's latest message and its
-subagents and background tasks in a side panel. Scroll up, or close the panel,
-and all of it is out of sight. activity-band puts the facts you look for on
-rows above the prompt:
+## 🚀 Install
 
-```
-plan   ▰▰▱▱▱ ▶ write the fix 4m → run the tests
-agents 2 general-purpose: review the diff waiting 5m · Explore: map the hooks 3m
-tasks  2 watch the run on main 2m · monitor: tail the server log
-```
-
-- **The plan row:** one mark for each step (`▰` done, `▱` not yet), the step
-  in progress with how long it has been so (from a minute on), and the next
-  step when the row has room for it. A plan too
-  long for its marks to fit in a quarter of the row shows a count in their
-  place, as `12/30 done`; a plan of eight steps or fewer keeps its marks,
-  which are no wider than its count. It is drawn while a plan has a step
-  left, and leaves when the turn wraps up. A turn that stops before its
-  wrap-up leaves the row dimmed, with `‖` in place of `▶`, and it stays that
-  way through later turns until one of them updates the plan.
-- **The agents row:** how many subagents are still at work, then as many of
-  them as the row has room for, as `type: description` with the minutes since
-  each started (`3h20m` from an hour on), then `+N` for the rest. The
-  description is the one part at full strength; the type and the minutes are
-  dim beside it. On a row too narrow for both, the type is cut and then left
-  out before the description is. One that is not running shows its status
-  before the minutes. A running one that has sent no request for two minutes
-  shows `quiet 4m` in place of its minutes: how long since the last one. One that failed or was stopped stays for five minutes
-  as `failed 3m` (in the error color) or `stopped 3m`, the minutes being how
-  long it ran, and is counted while it stays. One that failed stands first on
-  the row, so a narrow row cannot fold it into `+N`. The row leaves when no
-  agent is left on it.
-- **The tasks row:** how much background work other than subagents is still
-  in flight, then as much of it as the row has room for, then `+N` for the
-  rest. A command Claude sent to the background is there from the moment it
-  went, by its description (its command when it has none) with the minutes
-  since. Any other kind, a monitor or a workflow, is there from the end of the
-  turn that started it, with its kind before it and no minutes, as `monitor:
-  tail the server log`. One that finished or was stopped leaves at once. One
-  that failed stays for five minutes as `failed 3m`, in the error color, the
-  minutes being how long it ran, and stands first on the row while it stays.
-  The row leaves when nothing is left on it.
-- **A card on hover** (desktop app): every step with its mark (`▰` done, `▶` in
-  progress, `▱` pending) over the plan row; every working agent over the
-  agents row, by its description with its minutes beside it (after its
-  status when it is not running), each one indented under the agent that
-  spawned it; every task over the tasks row, with its minutes beside it and
-  its command under it.
-  Under an agent: when known, how much of its context window it has used, its
-  model and what it has cost so far, then its type (`ctx 43% · haiku-5-5 ·
-  est. $0.12 · Explore`), and under that the first line of its latest
-  progress summary. The cost is Claude Code's own estimate at list prices,
-  not a bill.
-- **Open an agent from the card** (desktop app): press any line of an agent
-  in the agents card and the app shows its transcript, as picking it in the
-  tasks list does, so your next prompt goes to that agent. While an agent's
-  transcript is on screen its description is bold, on the row too, and the
-  card starts with `← main conversation` to go back. If the app declines to
-  switch, its reason appears as a toast.
-
-The three labels are one width, so every row starts in the same column.
-
-With no plan, no agent at work and no background task the mod draws nothing.
-
-## Install
-
-Needs a Claude Code build with function-hook plugins; tested against 2.1.330.
-
-### Hand it to your agent
+### 🤖 Hand it to your agent
 
 Paste this and walk away:
 
@@ -96,14 +30,14 @@ Paste this and walk away:
 Fetch and follow https://raw.githubusercontent.com/zexion7873/activity-band/main/llms-install.md
 ```
 
-It installs from the CLI and checks the install. The recipe is in
+It installs from the CLI and checks the install. Recipe in
 [llms-install.md](llms-install.md).
 
-### Or type it yourself
+### 🧑 Or type it yourself
 
-At the prompt of a terminal session:
+From inside a Claude Code terminal session:
 
-```
+```text
 /plugin install activity-band --marketplace zexion7873/activity-band
 ```
 
@@ -117,7 +51,123 @@ In the desktop app, where `/plugin` does not run: click + next to the prompt
 box, then Plugins, Add marketplace with `zexion7873/activity-band`, then Add
 plugin.
 
-## What it reads and writes
+> [!IMPORTANT]
+> **Requirements:** a Claude Code build with function-hook plugins (mods). CI
+> validates and tests against Claude Code 2.1.330; older builds are unmeasured.
+
+---
+
+## 📊 What it shows
+
+The desktop app keeps a turn's task list under Claude's latest message and its
+subagents and background tasks in a side panel. Scroll up, or close the panel,
+and all of it is out of sight. activity-band puts the facts you look for on
+rows above the prompt:
+
+```text
+plan   ▰▰▱▱▱ ▶ write the fix 4m → run the tests
+agents 2 general-purpose: review the diff waiting 5m · Explore: map the hooks 3m
+tasks  2 watch the run on main 2m · monitor: tail the server log
+```
+
+|   | Row | What is on it | When it leaves |
+|:-:|-----|---------------|----------------|
+| 📋 | **`plan`** | One mark for each step, the step in progress, and the next step when the row has room for it. Desktop app only. | The turn wraps up, or no step is left. |
+| 🤖 | **`agents`** | How many subagents are still at work, then each as `type: description` with the minutes since it started. | No agent is left on it. |
+| ⏳ | **`tasks`** | How much other background work is still in flight, then each task by its description. | Nothing is left on it. |
+
+With no plan, no agent at work and no background task the mod draws nothing.
+The three labels are one width, so every row starts in the same column. What a
+row has no room for is folded into `+N` at its end.
+
+### 📋 The plan row
+
+| On the row | Meaning |
+|------------|---------|
+| `▰` `▱` | A finished step, and one not finished yet. |
+| `▶ write the fix 4m` | The step in progress, and how long it has been so, from a minute on. |
+| `→ run the tests` | The next step. |
+| `‖`, the row dimmed | A turn stopped before its wrap-up. The row stays that way through later turns until one of them updates the plan. |
+| `12/30 done` | A count in place of the marks, when they would not fit in a quarter of the row. A plan of eight steps or fewer keeps its marks, which are no wider than its count. |
+
+### 🤖 The agents row
+
+The description is the one part at full strength; the type and the minutes are
+dim beside it. On a row too narrow for both, the type is cut and then left out
+before the description is.
+
+| After the description | Meaning |
+|-----------------------|---------|
+| `3m`, `3h20m` | Running, and for how long. |
+| `quiet 4m` | Running, with no request sent for two minutes or more: how long since the last one. |
+| `waiting 5m` | Not running: its status, then the minutes since it started. |
+| `failed 3m` | Failed after 3 minutes. In the error color, first on the row so a narrow one cannot fold it into `+N`, and kept for five minutes. |
+| `stopped 3m` | Stopped after 3 minutes. Kept for five minutes. |
+
+One that failed or was stopped is counted while it stays.
+
+### ⏳ The tasks row
+
+| Task | On the row |
+|------|------------|
+| A command Claude sent to the background | From the moment it went, by its description (its command when it has none), with the minutes since. |
+| Any other kind, a monitor or a workflow | From the end of the turn that started it, with its kind before it and no minutes: `monitor: tail the server log`. |
+| One that finished or was stopped | Leaves at once. |
+| One that failed | Stays for five minutes as `failed 3m`, in the error color and first on the row, the minutes being how long it ran. |
+
+### 🔎 Cards on hover
+
+In the desktop app, hover a row for a card with its detail:
+
+- **`plan`**: every step with its mark, `▰` done, `▶` in progress, `▱` pending.
+- **`agents`**: every working agent by its description, with its minutes beside
+  it (after its status when it is not running), each one indented under the
+  agent that spawned it. Under that, when known, how much of its context window
+  it has used, its model and what it has cost so far, then its type
+  (`ctx 43% · haiku-5-5 · est. $0.12 · Explore`), and the first line of its
+  latest progress summary. The cost is Claude Code's own estimate at list
+  prices, not a bill.
+- **`tasks`**: every task with its minutes beside it and its command under it.
+
+**Open an agent from its card.** Press any line of an agent and the app shows
+its transcript, as picking it in the tasks list does, so your next prompt goes
+to that agent. While an agent's transcript is on screen its description is
+bold, on the row too, and the card starts with `← main conversation` to go
+back. If the app declines to switch, its reason appears as a toast.
+
+### 🎯 Use cases
+
+- **Follow a long turn while you read back.** Scroll up through the transcript
+  and the step in progress stays above the prompt, with how long it has taken.
+- **Catch a failure you were not watching.** An agent or a background command
+  that fails stays on its row in the error color for five minutes.
+- **See what is still running before you move on.** A background command
+  outlives the turn that started it, and so does its place on the `tasks` row.
+
+---
+
+## 🔧 What it reads and writes
+
+```mermaid
+flowchart LR
+    Plan["📋 plan<br/>update_plan, wrap_up<br/>turn.start"]
+    Agents["🤖 agents<br/>agent.spawn, turn.complete<br/>every 30 s"]
+    Tasks["⏳ tasks<br/>Bash, TaskStop<br/>session.append, classic.Stop"]
+    State[("session state<br/>in memory")]
+    Render["ui.render · AbovePrompt"]
+    Desk["🖥️ desktop<br/>rows and hover cards"]
+    Term["⌨️ terminal<br/>rows, no plan"]
+
+    Plan --> State
+    Agents --> State
+    Tasks --> State
+    State --> Render
+    Render --> Desk
+    Render --> Term
+```
+
+Every hook but the one that draws hands its event on, and its result back,
+unchanged. What each one does with what it sees:
 
 | Hook | Reads | Changes |
 | --- | --- | --- |
@@ -133,10 +183,14 @@ plugin.
 | `ui.render` (`AbovePrompt`) | that state, the clock, the band's width, which surface it is drawn on, whether a turn is running, whether a survey holds the band and which transcript is on screen | draws the rows, with whatever another mod drew on this mod's row kept above them |
 | a press on an agent, or on `← main conversation`, in the agents card | nothing | asks the app to put that agent's transcript, or the main conversation, in the main view; shows the app's reason as a toast when it declines |
 
-All four values live in the session's state, in memory. Nothing is written
+Everything it keeps lives in the session's state, in memory. Nothing is written
 to disk or to the per-plugin store, and nothing outlives the session.
 
-## Limits
+---
+
+## 🚧 Limits
+
+### The plan row
 
 - **The plan row is the desktop app's.** It follows the task-list tool the
   desktop app gives Claude. A terminal session has no such tool, so it shows
@@ -146,7 +200,21 @@ to disk or to the per-plugin store, and nothing outlives the session.
 - **The plan row lasts one turn.** The app checks the whole list off when a
   turn wraps up, and the row leaves with it. After `/clear` or `/resume` it
   stays empty until the next plan update.
+
+### The agents row
+
 - **A workflow's agents are not shown.** The engine does not list them.
+- **`quiet` is a measurement, not a verdict.** It means the agent's loop has
+  sent no request for that long while its token count stood still. A long
+  build or test run reads `quiet` and is healthy, and one that hung reads the
+  same. Whether the token count moves while one long answer streams has not
+  been measured; if it does not, such an answer reads `quiet` too.
+- **`waiting` is the engine's word.** It marks an agent held on background
+  work of its own, on a plan's approval, or on another agent. It does not
+  always mean the agent is waiting for you.
+
+### The tasks row
+
 - **A task's end is read from a notice written for Claude.** When a
   background task completes or fails the engine queues a notice for the
   model, and the mod reads the task's id and outcome from its text. That text
@@ -160,24 +228,66 @@ to disk or to the per-plugin store, and nothing outlives the session.
 - **A monitor and a workflow have not been run.** The tasks row was measured
   and watched with commands and subagents. The two other kinds reach it only
   through the list a turn's end carries, by the engine's types.
+
+### Every row
+
 - **Minutes move on the timer.** A count such as `3m` is redrawn every 30
   seconds, on a spawn, and when a turn ends.
 - **A question box hides the band.** While one of the desktop app's question
   boxes waits for an answer, no band is on screen, this one included. The band
   also steps aside whenever the engine says a survey holds its place.
-- **`quiet` is a measurement, not a verdict.** It means the agent's loop has
-  sent no request for that long while its token count stood still. A long
-  build or test run reads `quiet` and is healthy, and one that hung reads the
-  same. Whether the token count moves while one long answer streams has not
-  been measured; if it does not, such an answer reads `quiet` too.
-- **`waiting` is the engine's word.** It marks an agent held on background
-  work of its own, on a plan's approval, or on another agent. It does not
-  always mean the agent is waiting for you.
 - **Width is counted in terminal cells.** A CJK character counts as two. In the
   desktop app, whose font is proportional, the count is an estimate.
 - **Watched in the desktop app only.** In the terminal the rows are covered by
   the tests and have not been watched in a real session.
 
-## License
+---
 
-MIT
+## 🩺 Troubleshooting
+
+| Symptom | Check |
+|---|---|
+| No rows at all | With no plan, no agent at work and no background task there is nothing to draw. Otherwise `claude plugin list` should show `activity-band@activity-band` as enabled. A session picks up plugins only when it starts, so open a new one after installing or updating. |
+| No `plan` row | A terminal session has none, see [Limits](#-limits). In the desktop app it appears once a turn starts a task list. |
+| The rows are gone for a moment | The band is off screen while a question box waits for an answer, and steps aside for a survey. |
+| An agent reads `quiet` for a long time | A long build or test run reads the same as a hang. On the desktop, press the agent in its card and look. |
+| A new version changed nothing | An installed copy does not follow `main` by itself: see [Update](#-update-and-uninstall). |
+| A row looks wrong | [Open a bug](https://github.com/zexion7873/activity-band/issues/new?template=bug.yml) with what it drew and where you ran it. |
+
+---
+
+## 🧹 Update and uninstall
+
+Update, for sessions started afterwards:
+
+```bash
+claude plugin marketplace update activity-band
+claude plugin update activity-band@activity-band
+```
+
+Uninstall:
+
+```bash
+claude plugin uninstall activity-band@activity-band
+```
+
+The mod writes nothing to disk of its own, so there is nothing else to clean up.
+
+---
+
+## 🧪 Develop
+
+```bash
+claude plugin validate --strict plugin
+claude plugin test plugin
+```
+
+[CONTRIBUTING.md](CONTRIBUTING.md) has the dev loop and the traps worth
+knowing first; [AGENTS.md](AGENTS.md) has the rest.
+
+---
+
+## 📄 License and disclaimer
+
+[MIT](LICENSE). Unofficial community project. Not affiliated with, endorsed by,
+or sponsored by Anthropic.
