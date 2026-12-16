@@ -8,7 +8,7 @@ body:
         One question first: when the plan row was missing, did the desktop app
         show its own task list under Claude's latest message? The plan row
         follows that list, so with no list there is nothing to draw. A
-        terminal session never has one and shows the agents row alone.
+        terminal session never has one and shows the other rows alone.
 
   - type: input
     id: version
@@ -35,7 +35,8 @@ body:
       options:
         - Plan row
         - Agents row
-        - Both
+        - Tasks row
+        - More than one row
         - A hover card
     validations:
       required: true
