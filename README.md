@@ -111,7 +111,8 @@ One that failed or was stopped is counted while it stays.
 | Task | On the row |
 |------|------------|
 | A command Claude sent to the background | From the moment it went, by its description (its command when it has none), with the minutes since. |
-| Any other kind, a monitor or a workflow | From the end of the turn that started it, with its kind before it and no minutes: `monitor: tail the server log`. |
+| A workflow Claude started | From the moment it started, by its description (its name when it has none), with its kind before it and the minutes since: `workflow: review the diff 4m`. |
+| Any other kind, such as a monitor | From the end of the turn that started it, with its kind before it and no minutes: `monitor: tail the server log`. |
 | One that finished or was stopped | Leaves at once. |
 | One that failed | Stays for five minutes as `failed 3m`, in the error color and first on the row, the minutes being how long it ran. |
 
@@ -152,7 +153,7 @@ back. If the app declines to switch, its reason appears as a toast.
 flowchart LR
     Plan["📋 plan<br/>update_plan, wrap_up<br/>turn.start"]
     Agents["🤖 agents<br/>agent.spawn, turn.complete<br/>every 30 s"]
-    Tasks["⏳ tasks<br/>Bash, TaskStop<br/>session.append, classic.Stop"]
+    Tasks["⏳ tasks<br/>Bash, Workflow, TaskStop<br/>session.append, classic.Stop"]
     State[("session state<br/>in memory")]
     Render["ui.render · AbovePrompt"]
     Desk["🖥️ desktop<br/>rows and hover cards"]
@@ -176,6 +177,7 @@ unchanged. What each one does with what it sees:
 | `tool.call` (the desktop app's `update_plan`) | the call's arguments, after it ran: each step's text and status, or which steps to finish and which to start; and the clock, to note when a step became in progress | the plan kept in the session's state, and clears that mark; the call and its result pass through untouched |
 | `tool.call` (the desktop app's `wrap_up`) | only whether the call succeeded | marks every step done, which empties the plan row |
 | `tool.call` (`Bash`) | the call's result, after it ran: whether the command went to the background and, when it did, its task id, the command and its description; and the clock | adds the task to the list kept in the session's state; the call's result is untouched |
+| `tool.call` (`Workflow`) | the call's result, after it ran: whether a run started in this session and, when it did, its task id, its description and its name; and the clock | adds the workflow to the task list; the call's result is untouched |
 | `tool.call` (`TaskStop`) | the id of the task the call stopped, after it ran | drops that task from the list |
 | `session.append` (records on the message queue) | only a record the engine wrote, and of it only a background task's notice: the task's id and whether it completed or failed; and the clock | drops that task from the list, or marks it failed; the record is stored as it would be |
 | `classic.Stop` | the engine's list of background work still in flight as a main turn ends: each one's id, kind, description and command; and the clock | sets the task list right by it; the turn ends as it would |
@@ -203,7 +205,8 @@ to disk or to the per-plugin store, and nothing outlives the session.
 
 ### The agents row
 
-- **A workflow's agents are not shown.** The engine does not list them.
+- **A workflow's agents are not shown.** The engine does not list them. The
+  workflow itself is on the tasks row.
 - **`quiet` is a measurement, not a verdict.** It means the agent's loop has
   sent no request for that long while its token count stood still. A long
   build or test run reads `quiet` and is healthy, and one that hung reads the
@@ -221,13 +224,16 @@ to disk or to the per-plugin store, and nothing outlives the session.
   is no documented interface: if its wording changes, a finished task stays on
   the row until the turn in progress ends, and a failed one leaves without
   its five minutes. Nothing else breaks.
-- **Only a command is on the tasks row from its start.** The mod learns of a
-  monitor or a workflow from the list the engine gives as a turn ends, so one
-  that starts and ends inside a single turn is never shown, and one that is
-  shown has no minutes.
-- **A monitor and a workflow have not been run.** The tasks row was measured
-  and watched with commands and subagents. The two other kinds reach it only
-  through the list a turn's end carries, by the engine's types.
+- **Only a command and a workflow are on the tasks row from their start.**
+  The mod learns of a monitor from the list the engine gives as a turn ends,
+  so one that starts and ends inside a single turn is never shown, and one
+  that is shown has no minutes. A workflow sent to the cloud is not listed
+  from its call.
+- **A monitor has not been run, and a workflow only once.** The tasks row was
+  measured and watched with commands and subagents. A workflow was measured in
+  one headless session, a run that completed; one that failed or was stopped
+  has not been seen. A monitor reaches the row only through the list a turn's
+  end carries, by the engine's types.
 
 ### Every row
 

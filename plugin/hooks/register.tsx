@@ -91,7 +91,20 @@ export const register: Register = on => {
     if (id !== undefined) {
       await $.clock
         .now()
-        .then(now => update($, tasks, prev => startTask(prev, id, e.command, e.description, now)))
+        .then(now => update($, tasks, prev => startTask(prev, id, 'shell', e.command, e.description, now)))
+        .catch(quiet)
+    }
+    return r
+  })
+
+  // A workflow runs in the background from its call; the turn's end would list it with nothing to count its minutes from.
+  on('tool.call', { tool: 'Workflow' }, async ($, e, next) => {
+    const r = await next(e)
+    const launched = r.deny === undefined && r.isError !== true && r.result?.status === 'async_launched' ? r.result : undefined
+    if (launched !== undefined) {
+      await $.clock
+        .now()
+        .then(now => update($, tasks, prev => startTask(prev, launched.taskId, 'workflow', undefined, launched.summary || launched.workflowName, now)))
         .catch(quiet)
     }
     return r

@@ -27,7 +27,7 @@ export type ActivityTask = {
   type: string
   description: string
   command?: string
-  // When its Bash call sent it to the background; absent on one first found already running.
+  // When its Bash or Workflow call sent it to the background; absent on one first found already running.
   startTime?: number
   // When its notice said it failed.
   failedAt?: number

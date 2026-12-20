@@ -12,13 +12,15 @@ export const shownTasks = (tasks: readonly ActivityTask[], now: number) =>
 export const startTask = (
   prev: ActivityTask[],
   id: string,
-  command: string,
+  type: string,
+  command: string | undefined,
   description: string | undefined,
   now: number,
-): ActivityTask[] => [
-  ...prev.filter(t => t.id !== id),
-  { id, type: 'shell', description: oneLine(description ?? '') || oneLine(command), command: oneLine(command), startTime: now },
-]
+): ActivityTask[] => {
+  const task: ActivityTask = { id, type, description: oneLine(description ?? '') || oneLine(command ?? '') || type, startTime: now }
+  if (command !== undefined) task.command = oneLine(command)
+  return [...prev.filter(t => t.id !== id), task]
+}
 
 // The notice is text written for the model, with no stated contract: one that reads otherwise changes nothing,
 // and the list at the turn's end sets the row right.
