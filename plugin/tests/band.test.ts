@@ -1308,6 +1308,75 @@ test("a background subagent a turn's end names is on the agents row, and stays o
   expect(await rows($)).toEqual(['agents 1 Explore: map the hooks 3m', 'tasks  1 watch the run on main <1m'])
 })
 
+// The Workflow call's answer as a headless 2.1.353 session measured it; the turn's end and the notice name the run by the same taskId.
+const LAUNCHED = {
+  status: 'async_launched',
+  taskId: 'wis80ie1y',
+  taskType: 'local_workflow',
+  workflowName: 'two-agent-ok',
+  runId: 'wf_a18b4ccc-dab',
+  summary: 'Run two haiku agents in parallel, each replying ok',
+}
+
+const workflows = (on: On, answer: Record<string, unknown> = { result: LAUNCHED }) => {
+  on('tool.call', (_, e) => ((e as unknown as { tool: string }).tool === 'Workflow' ? answer : { result: {} }) as never)
+  on('ui.render', ($, e) => $.ui.resolve(e).Box({}))
+}
+
+test('a workflow is on the tasks row from its call, with its minutes, until its notice says it completed', async ($, on) => {
+  const clock = mock.clock(on, { now: NOW })
+  workflows(on)
+  on('classic.Stop', () => ({}))
+  await call($, 'Workflow', { script: 'export const meta = {}' })
+  expect(await rows($)).toEqual(['tasks  1 workflow: Run two haiku agents in parallel, each replying ok <1m'])
+
+  // The turn's end lists the run it already holds: no second entry, and the minutes still count from the call.
+  await clock.advance(180_000)
+  await $.classic.Stop({
+    stop_hook_active: false,
+    background_tasks: [
+      { id: 'wis80ie1y', type: 'workflow', status: 'running', description: 'Run two haiku agents in parallel, each replying ok', name: 'two-agent-ok' },
+    ],
+  })
+  expect(await rows($)).toEqual(['tasks  1 workflow: Run two haiku agents in parallel, each replying ok 3m'])
+
+  await queue($, notice('wis80ie1y', 'completed'))
+  expect(await rows($)).toEqual([])
+})
+
+test('a workflow with no summary, or an empty one, is listed by its name', async ($, on) => {
+  mock.clock(on, { now: NOW })
+  let summary: string | undefined
+  on('tool.call', () => ({ result: { ...LAUNCHED, summary } }) as never)
+  on('ui.render', ($, e) => $.ui.resolve(e).Box({}))
+  const seen: string[][] = []
+  for (const given of [undefined, '']) {
+    summary = given
+    await call($, 'Workflow', { script: 'export const meta = {}' })
+    seen.push(await rows($))
+  }
+  expect(seen).toEqual([['tasks  1 workflow: two-agent-ok <1m'], ['tasks  1 workflow: two-agent-ok <1m']])
+})
+
+test('a workflow call that was refused, errored or went to the cloud is no task', async ($, on) => {
+  mock.clock(on, { now: NOW })
+  const answers: Record<string, Record<string, unknown>> = {
+    refused: { deny: 'no' },
+    errored: { result: LAUNCHED, isError: true },
+    remote: { result: { status: 'remote_launched', taskId: 'r1', taskType: 'remote_agent', sessionUrl: 'https://claude.ai/code/x' } },
+  }
+  let answer: Record<string, unknown> = {}
+  on('tool.call', (_, e) => ((e as unknown as { tool: string }).tool === 'Workflow' ? answer : { result: {} }) as never)
+  on('ui.render', ($, e) => $.ui.resolve(e).Box({}))
+  const seen: Record<string, string[]> = {}
+  for (const [name, given] of Object.entries(answers)) {
+    answer = given
+    await call($, 'Workflow', { script: 'export const meta = {}' })
+    seen[name] = await rows($)
+  }
+  expect(seen).toEqual({ refused: [], errored: [], remote: [] })
+})
+
 test('tasks row names only work that is not a shell, dim, and leaves the description at full strength', () => {
   const row = tasksRow(TWO_TASKS, NOW, 100)
   expect(text(row)).toBe('tasks  2 monitor: tail the server log failed · watch the run on main 3m')

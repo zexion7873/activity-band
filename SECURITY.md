@@ -31,7 +31,9 @@ Worth knowing before you decide whether something is in scope.
   conversation's or a subagent's. It does not read the prompt.
 - It reads the result of each Bash call: whether the command went to the
   background and, when it did, the task's id, the command and its description.
-  It reads the id of a task that a TaskStop call stopped.
+  It reads the result of each Workflow call: whether a run started in this
+  session and, when it did, its task id, its description and its name. It does
+  not read the script. It reads the id of a task that a TaskStop call stopped.
 - It hears each record put on the session's message queue and reads only one
   the engine wrote, of which it uses a background task's notice: the task's id
   and whether it completed or failed. It keeps none of the text.

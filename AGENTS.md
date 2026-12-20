@@ -27,7 +27,7 @@ says otherwise.
   `failed` have run out is no task.
 - **Record only a call that went through.** A plan call that was refused, or
   that errored, changes nothing, an update and a wrap-up alike. A background
-  command that was refused, or that errored, is no task.
+  command or a workflow that was refused, or that errored, is no task.
 - **Never fail what it watches.** The `tool.call`, `agent.spawn`, `turn.start`,
   `turn.complete`, `session.append` and `classic.Stop` hooks return the result
   of `next(e)` whatever happens to their own recording, and the timer's read fails nothing either: each write
@@ -173,6 +173,11 @@ says otherwise.
   too: it can outlive the subagent, and the list at a turn's end names it with
   nothing to say whose it was, so leaving it out at its start would only make
   it appear later.
+- **List a workflow from the call that started it.** A `Workflow` call that
+  started a run in this session answers with the run's task id, and its
+  summary (its name when it has none) is the task. Left to the turn's end, it
+  would appear late, with no minutes, and not at all when it ended inside the
+  turn. One sent to the cloud is not listed from its call.
 - **List a task by its description, on one line.** One with none is listed by
   its command, and a command over several lines is joined into one.
 - **Drop a task the moment its notice says it completed.** The notice is
@@ -220,7 +225,10 @@ and nothing of the events that lead to it. They are `12/30 done`, a short plan
 keeping its marks where a longer one gives them up, a run written in hours, a
 failed agent on the row and standing first, `quiet`, a monitor and a workflow
 on the tasks row, the toast on a refusal, and the facts line cut at its type.
-In a real terminal no row has been watched.
+In a real terminal (2.1.337) only the tasks row has been watched, with a
+workflow on it: listed with `<1m` while the turn that started it ran, `1m`
+after that turn had ended, gone once the run completed, and nothing on the
+agents row throughout.
 The tasks row and its card have been watched in the desktop app as well: a
 command listed by its description with its minutes, one that failed kept in
 the error color, one that finished and one stopped with `TaskStop` leaving, a
@@ -236,6 +244,10 @@ each step: a command starting, one completing inside a foreground call, one
 failing and keeping its mark through the turn's end, one stopped, a background
 subagent left out, and a subagent's own command listed from its start to its
 notice.
+A headless session of 2.1.353 carrying the checkout listed a workflow of two
+agents from its call with its start time, kept it through the turn's end and
+dropped it at its notice. No workflow on the row has been watched in the
+desktop app; in a terminal, see above.
 
 ## The plan source is not a documented interface
 
@@ -251,11 +263,12 @@ No terminal session has these tools, so the plan row cannot be exercised from
 one: the tests call the hook with the arguments directly, and a look at the
 real row needs the desktop app.
 
-## The task sources are four events, and one is not a documented interface
+## The task sources are five events, and one is not a documented interface
 
 Nothing gives a mod a list of background work it can read at will:
-`$.agent.list()` names agents alone. The tasks row is put together from what
-was measured in headless sessions of 2.1.331:
+`$.agent.list()` names agents alone, and none of a workflow's. The tasks row
+is put together from what was measured in headless sessions of 2.1.331, the
+workflow in one of 2.1.353:
 
 - A `Bash` call that sent its command to the background answers with
   `backgroundTaskId`, a subagent's call included.
@@ -267,20 +280,30 @@ was measured in headless sessions of 2.1.331:
   and has no stated contract, so one that reads otherwise changes nothing.
   A shell's notice comes this way while the subagent that owns it still runs,
   and the same door carries a subagent's own notice, under the agent's id.
+- A `Workflow` call that started a run in this session answers with `status:
+  'async_launched'`, `taskId`, `workflowName` (the script's `meta.name`) and
+  `summary` (its `meta.description`). The turn's end and the notice name the
+  run by that same id; the notice reads as a shell's does. By the types, a run
+  sent to the cloud answers `remote_launched`. `agent.spawn` fires for each of the run's
+  agents (`e.workflow` names the run), yet `$.agent.list()` lists none of
+  them, while they run or after.
 - A task stopped with `TaskStop` gets no notice; the call's `task_id` is all.
 - `classic.Stop` carries `background_tasks` as a main turn ends, typed and
-  documented: every task in flight with its `type` (`shell`, `subagent`, and
-  by the types `monitor` and `workflow`), description and, for a shell,
-  command. A shell that outlived the subagent that started it is in it.
+  documented: every task in flight with its `type` (`shell`, `subagent`,
+  `workflow`, and by the types `monitor`), description and, for a shell,
+  command, for a workflow its `name`. A shell that outlived the subagent that
+  started it is in it.
 
 `prompt.submit` with origin `task-notification` carries the same notice, but
 only when it is delivered, which for a task that ended as a turn was closing
 is after that turn's `classic.Stop`: read from there, a failure would arrive
 after the list had already dropped the task.
 
-Not measured: a monitor or a workflow from start to end, and a command moved
-to the background with ctrl+b. In the desktop app the row these events draw
-was watched; the events themselves were logged only headless. So a task
+Not measured: a monitor from start to end; a workflow that failed, was
+stopped, ended before its call answered, or was sent to the cloud (whether the
+turn's end lists the last is not known); and a command moved to the background
+with ctrl+b. In the desktop app the row these events draw was watched, but for
+a workflow; the events themselves were logged only headless. So a task
 stopped from the app's own panel was seen to leave the row at once, and which
 of the events above carried that stop is not known.
 

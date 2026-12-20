@@ -52,7 +52,7 @@ session gains a plugin only at session start, so the rows do not appear in
 sessions that were already open, usually including the one you are running in.
 Tell the user what to expect in their next session: the plan row during a turn that keeps a task
 list, in the desktop app, the agents row while a subagent runs, and the tasks
-row while a command runs in the background.
+row while a command or a workflow runs in the background.
 
 ## Update
 
