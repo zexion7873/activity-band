@@ -225,7 +225,10 @@ and nothing of the events that lead to it. They are `12/30 done`, a short plan
 keeping its marks where a longer one gives them up, a run written in hours, a
 failed agent on the row and standing first, `quiet`, a monitor and a workflow
 on the tasks row, the toast on a refusal, and the facts line cut at its type.
-In a real terminal no row has been watched.
+In a real terminal (2.1.337) only the tasks row has been watched, with a
+workflow on it: listed with `<1m` while the turn that started it ran, `1m`
+after that turn had ended, gone once the run completed, and nothing on the
+agents row throughout.
 The tasks row and its card have been watched in the desktop app as well: a
 command listed by its description with its minutes, one that failed kept in
 the error color, one that finished and one stopped with `TaskStop` leaving, a
@@ -244,7 +247,7 @@ notice.
 A headless session of 2.1.353 carrying the checkout listed a workflow of two
 agents from its call with its start time, kept it through the turn's end and
 dropped it at its notice. No workflow on the row has been watched in the
-desktop app.
+desktop app; in a terminal, see above.
 
 ## The plan source is not a documented interface
 
