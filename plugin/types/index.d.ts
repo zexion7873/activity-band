@@ -31,6 +31,19 @@ export type ActivityTask = {
   startTime?: number
   // When its notice said it failed.
   failedAt?: number
+  // A workflow's run, which its agents name; absent on one first found already running.
+  runId?: string
+}
+
+// An agent of a workflow, which the engine's own list leaves out.
+export type RunAgent = {
+  id: string
+  runId: string
+  description: string
+  startTime: number
+  // Both set as its turn ends.
+  endedAt?: number
+  outcome?: 'done' | 'failed' | 'stopped'
 }
 
 declare module 'claude-code' {
@@ -39,6 +52,8 @@ declare module 'claude-code' {
       plan: Shaped<PlanStep[]>
       agents: Shaped<ActivityAgent[]>
       tasks: Shaped<ActivityTask[]>
+      crew: Shaped<RunAgent[]>
+      unfolded: string[]
       stale: boolean
     }
   }

@@ -32,16 +32,20 @@ Worth knowing before you decide whether something is in scope.
 - It reads the result of each Bash call: whether the command went to the
   background and, when it did, the task's id, the command and its description.
   It reads the result of each Workflow call: whether a run started in this
-  session and, when it did, its task id, its description and its name. It does
-  not read the script. It reads the id of a task that a TaskStop call stopped.
+  session and, when it did, its task id, its run id, its description and its
+  name. It does not read the script. It reads the id of a task that a TaskStop call stopped.
+- It hears each agent of a workflow start and end, and reads its id, its label
+  in the script, its run's id and whether it answered, was stopped or failed.
+  It does not read the agent's prompt or its answer.
 - It hears each record put on the session's message queue and reads only one
   the engine wrote, of which it uses a background task's notice: the task's id
   and whether it completed or failed. It keeps none of the text.
 - As each main turn ends it reads the engine's list of background work still
   in flight: each one's id, kind, description and command.
-- It keeps the task list, the agent list, the background tasks and whether the
-  task list was left by an earlier turn in the session's state, in memory, and
-  draws the three lists as text above the prompt.
+- It keeps the task list, the agent list, the background tasks, the agents of
+  their workflows, which workflows show every agent and whether the task list
+  was left by an earlier turn in the session's state, in memory, and draws the
+  lists as text above the prompt.
 - On a press of an agent in its hover card, and only then, it asks the app to
   put that agent's transcript, or the main conversation, in the main view, as
   the app's own tasks list does. It reads which transcript is on screen, to
