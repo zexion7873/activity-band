@@ -3,10 +3,10 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
 import { applyPlan } from '../hooks/plan'
-import { agentFacts, agentTail, agentsRow, cells, elapsed, nested, planRow, stepLine, taskName, taskTail, tasksRow } from '../hooks/rows'
+import { agentFacts, agentTail, agentsRow, cells, crewLines, elapsed, nested, planRow, stepLine, taskName, taskTail, tasksRow } from '../hooks/rows'
 import type { Span } from '../hooks/rows'
 import { noticeTask } from '../hooks/tasks'
-import type { ActivityAgent, ActivityTask, PlanStep } from '../types'
+import type { ActivityAgent, ActivityTask, PlanStep, RunAgent } from '../types'
 
 const NOW = Date.parse('2026-11-25T12:00:00Z')
 
@@ -1375,6 +1375,198 @@ test('a workflow call that was refused, errored or went to the cloud is no task'
     seen[name] = await rows($)
   }
   expect(seen).toEqual({ refused: [], errored: [], remote: [] })
+})
+
+// A workflow agent's spawn as a headless 2.1.353 session raised it; the engine answers with the id its turn's end carries.
+const crewSpawn = (description: string, agentIndex: number, runId = LAUNCHED.runId) =>
+  ({
+    ...SPAWN,
+    tool_use_id: 'toolu_015111Q7RMSS3feeQg2PGTcD',
+    description,
+    subagentType: 'workflow-subagent',
+    background: false,
+    workflow: { runId, agentIndex },
+  }) as const
+
+const ended = (agentId: string, reason: 'answer' | 'aborted' | 'error') =>
+  ({ answer: '', durationMs: 1, isAborted: reason === 'aborted', turnId: `t:${agentId}`, agentId, reason }) as const
+
+// What the tasks card says under a task: every line but the task's own.
+const under = async ($: Engine, id: string) => {
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const found = inside(await ui.find({ type: 'Box', key: id })).map(said).slice(1)
+  await ui.unmount()
+  return found
+}
+
+const crews = (on: On) => {
+  workflows(on)
+  on('agent.spawn', (_, e) => ({ agentId: `a:${e.description}`, model: 'm' }))
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  on('classic.Stop', () => ({}))
+}
+
+const RUNNING = { id: 'wis80ie1y', type: 'workflow', status: 'running', description: LAUNCHED.summary, name: 'two-agent-ok' }
+
+test("a workflow's agents are in its card, each with its minutes and how it ended, and on no row", async ($, on) => {
+  const clock = mock.clock(on, { now: NOW })
+  crews(on)
+  let asked = 0
+  on('agent.list', () => {
+    asked += 1
+    return { value: [] }
+  })
+  // The engine raises a run's first agents before its call answers.
+  await $.agent.spawn(crewSpawn('review:code', 1))
+  await $.agent.spawn(crewSpawn('bad-model', 2))
+  await $.agent.spawn(crewSpawn('of another run', 1, 'wf_other'))
+  expect(asked).toBe(0)
+  await call($, 'Workflow', { script: 'export const meta = {}' })
+  await clock.advance(120_000)
+  await $.turn.complete(ended('a:bad-model', 'error'))
+  await $.agent.spawn(crewSpawn('verify', 3))
+  expect(await under($, 'wis80ie1y')).toEqual(['✗ bad-modelfailed 2m', '▶ review:code2m', '▶ verify<1m'])
+
+  // An ended agent's minutes stand still, and the turn's end keeps the agents of a run it still lists.
+  await $.classic.Stop({ stop_hook_active: false, background_tasks: [RUNNING] })
+  await $.turn.complete(ended('a:review:code', 'answer'))
+  await clock.advance(60_000)
+  await $.turn.complete(ended('a:verify', 'aborted'))
+  expect(await under($, 'wis80ie1y')).toEqual(['✗ bad-modelfailed 2m', '✗ verifystopped 1m', '✓ review:code2m'])
+  for (const surface of ['terminal', 'desktop'] as const) {
+    expect(await rows($, surface).then(all => all.filter(row => /^(agents|tasks) /.test(row)))).toEqual([
+      'tasks  1 workflow: Run two haiku agents in parallel, each replying ok 3m',
+    ])
+  }
+})
+
+test("a turn's end lets go of the agents of a run that is off the row", async ($, on) => {
+  mock.clock(on, { now: NOW })
+  crews(on)
+  await $.agent.spawn(crewSpawn('review:code', 1))
+  await call($, 'Workflow', { script: 'export const meta = {}' })
+  await $.turn.complete(ended('a:review:code', 'answer'))
+  await queue($, notice('wis80ie1y', 'completed'))
+  await $.classic.Stop({ stop_hook_active: false, background_tasks: [] })
+  await call($, 'Workflow', { script: 'export const meta = {}' })
+  expect(await under($, 'wis80ie1y')).toEqual([])
+})
+
+// A resumed run keeps its id and gets a new task; an agent it runs again can keep the id it had.
+test("a resumed run takes its failed task's place, with none of the last try's agents", async ($, on) => {
+  const clock = mock.clock(on, { now: NOW })
+  on('agent.spawn', (_, e) => ({ agentId: `a:${e.description}`, model: 'm' }))
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  on('ui.render', ($, e) => $.ui.resolve(e).Box({}))
+  let begin = () => {}
+  let answer = (_: string) => {}
+  on('tool.call', async () => {
+    const held = new Promise<string>(resolve => (answer = resolve))
+    begin()
+    return { result: { ...LAUNCHED, taskId: await held } } as never
+  })
+  // A run's first agents start after its call has reached the engine and before the engine answers it.
+  const run = async (taskId: string, input: Record<string, unknown>, first: string) => {
+    const begun = new Promise<void>(resolve => (begin = resolve))
+    const calling = call($, 'Workflow', { script: 'export const meta = {}', ...input })
+    await begun
+    await $.agent.spawn(crewSpawn(first, 1))
+    await clock.advance(1)
+    answer(taskId)
+    await calling
+  }
+  await run('w1', {}, 'again')
+  await $.agent.spawn(crewSpawn('only the first time', 2))
+  await clock.advance(60_000)
+  await $.turn.complete(ended('a:again', 'error'))
+  await queue($, notice('w1', 'failed'))
+  expect(await under($, 'w1')).toEqual(['✗ againfailed 1m', '▶ only the first time1m'])
+  await run('w2', { resumeFromRunId: LAUNCHED.runId }, 'again')
+  expect(await under($, 'w2')).toEqual(['▶ again<1m'])
+  expect(await rows($, 'terminal').then(all => all.filter(row => row.startsWith('tasks')))).toEqual([
+    'tasks  1 workflow: Run two haiku agents in parallel, each replying ok <1m',
+  ])
+})
+
+test('a resume that was refused or errored leaves the card as it was', async ($, on) => {
+  const clock = mock.clock(on, { now: NOW })
+  on('agent.spawn', (_, e) => ({ agentId: `a:${e.description}`, model: 'm' }))
+  on('ui.render', ($, e) => $.ui.resolve(e).Box({}))
+  const answers = [{ result: LAUNCHED }, { deny: 'still running' }, { result: 'still running', isError: true }]
+  on('tool.call', () => answers.shift() as never)
+  await call($, 'Workflow', { script: 'export const meta = {}' })
+  await $.agent.spawn(crewSpawn('at work', 1))
+  await clock.advance(60_000)
+  for (let i = 0; i < 2; i += 1) {
+    await call($, 'Workflow', { script: 'export const meta = {}', resumeFromRunId: LAUNCHED.runId })
+    expect(await under($, 'wis80ie1y')).toEqual(['▶ at work1m'])
+  }
+})
+
+// A subagent in the background can be starting a run as the main turn ends.
+test("a turn's end keeps an agent at work whose run has no task yet", async ($, on) => {
+  mock.clock(on, { now: NOW })
+  crews(on)
+  await $.agent.spawn(crewSpawn('review:code', 1))
+  await $.classic.Stop({ stop_hook_active: false, background_tasks: [] })
+  await call($, 'Workflow', { script: 'export const meta = {}' })
+  expect(await under($, 'wis80ie1y')).toEqual(['▶ review:code<1m'])
+})
+
+test('the card gives a workflow six agents at most: the failed, then the running, then the ended', () => {
+  const one = (description: string, outcome?: RunAgent['outcome']): RunAgent => ({
+    id: description,
+    runId: 'r',
+    description,
+    startTime: NOW - 300_000,
+    ...(outcome === undefined ? {} : { endedAt: NOW - 60_000, outcome }),
+  })
+  const crew = [one('a', 'done'), one('b', 'stopped'), one('c'), one('d', 'failed'), one('e', 'done'), one('f'), one('g', 'done'), one('h', 'done')]
+  const { lines, more } = crewLines(crew, false, NOW)
+  expect(lines.map(([name, tail]) => `${text(name)} ${tail[0]}`)).toEqual([
+    '✗ d failed 4m',
+    '▶ c 5m',
+    '▶ f 5m',
+    '✗ b stopped 4m',
+    '✓ a 4m',
+    '✓ e 4m',
+  ])
+  expect(more).toBe(2)
+  expect(lines.map(([, tail]) => tail[1]?.color)).toEqual(['error', undefined, undefined, undefined, undefined, undefined])
+  expect(lines.map(([name]) => [name[0]?.[1]?.color, name[1]?.[1]?.dimColor])).toEqual([
+    ['error', undefined],
+    ['claude', undefined],
+    ['claude', undefined],
+    [undefined, true],
+    ['success', true],
+    ['success', true],
+  ])
+})
+
+test("a press on the card's count shows every agent of that workflow alone, and another folds them again", async ($, on) => {
+  mock.clock(on, { now: NOW })
+  on('agent.spawn', (_, e) => ({ agentId: `${e.workflow?.runId}:${e.description}`, model: 'm' }))
+  on('ui.render', ($, e) => $.ui.resolve(e).Box({}))
+  const answers = [LAUNCHED, { ...LAUNCHED, taskId: 'w2', runId: 'wf_other' }]
+  on('tool.call', () => ({ result: answers.shift() }) as never)
+  for (const runId of [LAUNCHED.runId, 'wf_other']) {
+    for (let i = 1; i <= 8; i += 1) await $.agent.spawn(crewSpawn(`audit:${i}`, i, runId))
+    await call($, 'Workflow', { script: 'export const meta = {}' })
+  }
+  const ends = async (id: string) => {
+    const found = await under($, id)
+    return [found.length, ...found.slice(-2)]
+  }
+  const folded = [7, '▶ audit:6<1m', '+2 more']
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  // A press on an agent could open nothing, so the count is the one Button in the card.
+  expect((await ui.findAll({ type: 'Button' })).map(b => b.text)).toEqual(['+2 more', '+2 more'])
+  expect([await ends('wis80ie1y'), await ends('w2')]).toEqual([folded, folded])
+  await $.ui.press({ plugin: 'activity-band', key: `fold:${LAUNCHED.runId}` })
+  expect([await ends('wis80ie1y'), await ends('w2')]).toEqual([[9, '▶ audit:8<1m', 'show less'], folded])
+  await $.ui.press({ plugin: 'activity-band', key: `fold:${LAUNCHED.runId}` })
+  expect([await ends('wis80ie1y'), await ends('w2')]).toEqual([folded, folded])
+  await ui.unmount()
 })
 
 test('tasks row names only work that is not a shell, dim, and leaves the description at full strength', () => {

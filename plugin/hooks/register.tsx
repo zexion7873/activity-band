@@ -1,16 +1,20 @@
 import { atom, read, update } from 'claude-code'
 import type { AgentInfo, Hook, Register, TextProps } from 'claude-code'
 
-import type { ActivityAgent, ActivityTask, PlanStep } from '../types'
+import type { ActivityAgent, ActivityTask, PlanStep, RunAgent } from '../types'
 import { applyPlan, finishPlan } from './plan'
-import { agentFacts, agentTail, agentsRow, clip, described, nested, planRow, stepLine, taskName, taskTail, tasksRow } from './rows'
+import { agentFacts, agentTail, agentsRow, clip, crewLines, described, nested, planRow, stepLine, taskName, taskTail, tasksRow } from './rows'
 import type { Span } from './rows'
-import { noticeTask, reconcileTasks, shownTasks, startTask, stopTask } from './tasks'
+import { dropLastTry, endRunAgent, keepRuns, noticeTask, reconcileTasks, shownTasks, startRunAgent, startTask, stopTask } from './tasks'
 
-// Change a tag with its type, PlanStep, ActivityAgent or ActivityTask: a reload then reads the stored list as empty, not as items missing a field.
+// Change a tag with its type, PlanStep, ActivityAgent, ActivityTask or RunAgent: a reload then reads the stored list as empty, not as items missing a field.
 const plan = atom({ plugin: 'activity-band', key: 'plan' } as const, [] as PlanStep[], { shape: 'plan-2' })
 const agents = atom({ plugin: 'activity-band', key: 'agents' } as const, [] as ActivityAgent[], { shape: 'agents-3' })
-const tasks = atom({ plugin: 'activity-band', key: 'tasks' } as const, [] as ActivityTask[], { shape: 'tasks-1' })
+const tasks = atom({ plugin: 'activity-band', key: 'tasks' } as const, [] as ActivityTask[], { shape: 'tasks-2' })
+// The agents of the workflows on the tasks row, and any other still at work or ended since a main turn last did.
+const crew = atom({ plugin: 'activity-band', key: 'crew' } as const, [] as RunAgent[], { shape: 'crew-1' })
+// The runs whose card shows every agent.
+const unfolded = atom({ plugin: 'activity-band', key: 'unfolded' } as const, [] as string[])
 // True from a main turn's start until that turn writes the plan: steps an earlier turn left are not this turn's work.
 const stale = atom({ plugin: 'activity-band', key: 'stale' } as const, false)
 
@@ -91,7 +95,7 @@ export const register: Register = on => {
     if (id !== undefined) {
       await $.clock
         .now()
-        .then(now => update($, tasks, prev => startTask(prev, id, 'shell', e.command, e.description, now)))
+        .then(now => update($, tasks, prev => startTask(prev, { id, type: 'shell', command: e.command, description: e.description }, now)))
         .catch(quiet)
     }
     return r
@@ -99,12 +103,22 @@ export const register: Register = on => {
 
   // A workflow runs in the background from its call; the turn's end would list it with nothing to count its minutes from.
   on('tool.call', { tool: 'Workflow' }, async ($, e, next) => {
+    const calledAt = await $.clock.now()
     const r = await next(e)
     const launched = r.deny === undefined && r.isError !== true && r.result?.status === 'async_launched' ? r.result : undefined
     if (launched !== undefined) {
       await $.clock
         .now()
-        .then(now => update($, tasks, prev => startTask(prev, launched.taskId, 'workflow', undefined, launched.summary || launched.workflowName, now)))
+        .then(now =>
+          update($, tasks, prev =>
+            startTask(
+              prev,
+              { id: launched.taskId, type: 'workflow', description: launched.summary || launched.workflowName, runId: launched.runId },
+              now,
+            ),
+          ),
+        )
+        .then(() => update($, crew, prev => dropLastTry(prev, launched.runId, calledAt)))
         .catch(quiet)
     }
     return r
@@ -140,6 +154,8 @@ export const register: Register = on => {
       await $.clock
         .now()
         .then(now => update($, tasks, prev => reconcileTasks(prev, listed, now)))
+        .then(() => read($, tasks))
+        .then(kept => update($, crew, prev => keepRuns(prev, kept)))
         .catch(quiet)
     }
     return r
@@ -147,13 +163,29 @@ export const register: Register = on => {
 
   on('agent.spawn', async ($, e, next) => {
     const r = await next(e)
-    await refresh($)
+    const runId = e.workflow?.runId
+    const id = r.agentId
+    if (runId === undefined) await refresh($)
+    // The engine's list names no agent of a workflow, so this and its turn's end are all there is of it.
+    else if (id !== undefined) {
+      await $.clock
+        .now()
+        .then(now => update($, crew, prev => startRunAgent(prev, id, runId, e.description, now)))
+        .catch(quiet)
+    }
     return r
   })
 
   // A subagent's own turn.complete already finds it listed as completed.
   on('turn.complete', async ($, e, next) => {
     const r = await next(e)
+    const id = e.agentId
+    if (id !== undefined) {
+      await $.clock
+        .now()
+        .then(now => update($, crew, prev => endRunAgent(prev, id, e.reason, now)))
+        .catch(quiet)
+    }
     await refresh($)
     return r
   })
@@ -174,6 +206,9 @@ export const register: Register = on => {
     // A turn that stopped short of its wrap-up leaves steps undone: the row stays, drawn as paused until a turn takes them up.
     const { bodyColumns } = e.props
     const viewed = e.props.view.agentId
+    const runs = await read($, crew)
+    const open = await read($, unfolded)
+    const fold = (runId: string) => update($, unfolded, prev => (prev.includes(runId) ? prev.filter(id => id !== runId) : [...prev, runId]))
     const isLive = e.props.isWorking && !(await read($, stale))
     const { Box, Button, Text } = $.ui.resolve(e)
     // The view moves only on the person's own press, and answers why when it does not move.
@@ -265,6 +300,9 @@ export const register: Register = on => {
             <Box position="absolute" top={0} left={0} display="none" hover={{ display: 'flex' }} flexDirection="column" rowGap="xs">
               {jobs.map(t => {
                 const tail = taskTail(t, now)
+                const { runId } = t
+                const isUnfolded = runId !== undefined && open.includes(runId)
+                const { lines, more } = crewLines(runId === undefined ? [] : runs.filter(a => a.runId === runId), isUnfolded, now)
                 return (
                   <Box key={t.id} flexDirection="column">
                     <Box flexDirection="row" justifyContent="space-between" columnGap="sm">
@@ -275,6 +313,18 @@ export const register: Register = on => {
                       <Text dimColor mono>
                         {clip(t.command, CARD_COLS)}
                       </Text>
+                    )}
+                    {/* The name gives way at the card's edge; the minutes after it do not. */}
+                    {lines.map(([name, ran]) => (
+                      <Box flexDirection="row" columnGap="xs">
+                        {line(name, { wrap: 'truncate-end' })}
+                        <Box flexShrink={0}>{one(ran)}</Box>
+                      </Box>
+                    ))}
+                    {runId !== undefined && more > 0 && (
+                      <Button key={`fold:${runId}`} plain dimColor onPress={() => fold(runId)}>
+                        {isUnfolded ? 'show less' : `+${more} more`}
+                      </Button>
                     )}
                   </Box>
                 )

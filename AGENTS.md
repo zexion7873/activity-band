@@ -164,9 +164,9 @@ says otherwise.
   end in one column; in the mono face each character is one width, and the
   terminal, which ignores `mono`, is aligned by its cells already.
 - **Change a shape tag with its type: the agents tag with `ActivityAgent`,
-  the plan tag with `PlanStep`, the tasks tag with `ActivityTask`.** State
-  outlives a reload, and a list stored under the old type would be drawn with
-  fields missing. No test.
+  the plan tag with `PlanStep`, the tasks tag with `ActivityTask`, the crew
+  tag with `RunAgent`.** State outlives a reload, and a list stored under the
+  old type would be drawn with fields missing. No test.
 - **List a background command from the call that sent it there.** Only a
   command sent to the background answers its `Bash` call with a task id; that
   id, the command and its description are the task. A subagent's is listed
@@ -178,6 +178,36 @@ says otherwise.
   summary (its name when it has none) is the task. Left to the turn's end, it
   would appear late, with no minutes, and not at all when it ended inside the
   turn. One sent to the cloud is not listed from its call.
+- **List a workflow's agents under it in the card, and on no row.** Put
+  together from each one's `agent.spawn`, whose `e.workflow.runId` is the run
+  the `Workflow` call answered with, and its own `turn.complete`, whose
+  `reason` is how it ended. The row stays one line for one workflow. A spawn
+  that names a workflow does not read the agent list, which never holds it.
+- **Show six of them until a press.** The failed first, then the running, the
+  stopped and the done, each in the order it started. `+N more` is a `Button`
+  that unfolds that run alone, and `show less` folds it. The card opens upward
+  and the desktop app scrolls one that does not fit the window, so an unfolded
+  list needs no cap (read from the app's bundle).
+- **Key no Box for one of these agents.** The desktop app numbers the keyed
+  Boxes to find an open card again after a redraw, and an agent starting would
+  shift the count under the pointer. No test.
+- **Let go of a run's agents once the run is off the row, but for one at
+  work.** Done as a main turn ends; until then an ended agent stays in the
+  card. A run's first agents start before its call answers, and a subagent in
+  the background can be starting one as the main turn ends, so an agent at work
+  whose run is not on the row is not yet a leftover.
+- **Let a resumed run take its last try's place.** It keeps its run id under a
+  new task id, and a failed task is still on the row: two tasks with one run
+  would each list all its agents, and their two buttons would share a key. So
+  the call that goes through drops the older task, and the run's agents that
+  started before the call. By time, not by id: an agent that was stopped is run
+  again under the id it had. A resume that was refused, as one is while the run
+  is still at work, changes nothing.
+- **Write one of these agents as a mark, a name and minutes, in `Text`.** The
+  mark says how it ended, so only `failed` and `stopped` are said in a word,
+  and one that is done or stopped is dim, its name too. No line is a `Button`:
+  a press could open nothing. The rules above on an agent's description, its
+  status word and its buttons are for the agents the engine lists.
 - **List a task by its description, on one line.** One with none is listed by
   its command, and a command over several lines is joined into one.
 - **Drop a task the moment its notice says it completed.** The notice is
@@ -203,9 +233,9 @@ says otherwise.
 - **Name a task's kind only when it is not a shell.** `monitor: tail the log`
   beside a bare description for a command, the kind dim like an agent's type.
   The description is at full strength, as an agent's is.
-- **Say of a task in the card only what the row says.** Its minutes stand
-  beside its description, after `failed` when it failed; a running task gets
-  no word. Its command is under it in the mono face.
+- **Say of a task itself in the card only what the row says.** Its minutes
+  stand beside its description, after `failed` when it failed; a running task
+  gets no word. Its command is under it in the mono face.
 
 Both hover cards are pinned by tests and have been watched in the desktop app,
 with the colors, the paused row, a plan held paused through a later turn, the
@@ -246,8 +276,12 @@ subagent left out, and a subagent's own command listed from its start to its
 notice.
 A headless session of 2.1.353 carrying the checkout listed a workflow of two
 agents from its call with its start time, kept it through the turn's end and
-dropped it at its notice. No workflow on the row has been watched in the
-desktop app; in a terminal, see above.
+dropped it at its notice. Two more followed a workflow's agents, one through a
+stop and a resume, one through a failure and a resume: each agent kept with its
+outcome, the last try's task and agents gone once the resume was answered, and
+nothing left after the run. None of them has been watched in a card. No
+workflow on the row has been watched in the desktop app; in a terminal, see
+above.
 
 ## The plan source is not a documented interface
 
@@ -263,12 +297,12 @@ No terminal session has these tools, so the plan row cannot be exercised from
 one: the tests call the hook with the arguments directly, and a look at the
 real row needs the desktop app.
 
-## The task sources are five events, and one is not a documented interface
+## Where the tasks come from, and the one source with no documented interface
 
 Nothing gives a mod a list of background work it can read at will:
 `$.agent.list()` names agents alone, and none of a workflow's. The tasks row
 is put together from what was measured in headless sessions of 2.1.331, the
-workflow in one of 2.1.353:
+workflow in others of 2.1.353:
 
 - A `Bash` call that sent its command to the background answers with
   `backgroundTaskId`, a subagent's call included.
@@ -284,9 +318,22 @@ workflow in one of 2.1.353:
   'async_launched'`, `taskId`, `workflowName` (the script's `meta.name`) and
   `summary` (its `meta.description`). The turn's end and the notice name the
   run by that same id; the notice reads as a shell's does. By the types, a run
-  sent to the cloud answers `remote_launched`. `agent.spawn` fires for each of the run's
-  agents (`e.workflow` names the run), yet `$.agent.list()` lists none of
-  them, while they run or after.
+  sent to the cloud answers `remote_launched`. `agent.spawn` fires for each of
+  the run's agents (`e.workflow` names the run), yet `$.agent.list()` lists
+  none of them, while they run or after.
+- Each of a workflow's agents that was measured raised `turn.start` and
+  `turn.complete` under the id its spawn answered with. The end's `reason` was
+  `answer` for one that answered in text or through a schema, `error` for one
+  whose model does not exist, and `aborted` for each still running when
+  `TaskStop` stopped the run. `classic.SubagentStop` came only for those that
+  answered. A run completes with a failed agent in it: the script gets `null`.
+- A run resumed with `resumeFromRunId`, after a stop or a failure, answers with
+  the same run id and a new task id. An agent that was stopped is spawned again
+  under the id it had, one that failed under a new one; one whose answer it
+  takes from the last try raises no event.
+- A workflow whose script throws at once has its failure notice queued before
+  its call answers. The notice is queued again after it, which is what marks
+  the task failed.
 - A task stopped with `TaskStop` gets no notice; the call's `task_id` is all.
 - `classic.Stop` carries `background_tasks` as a main turn ends, typed and
   documented: every task in flight with its `type` (`shell`, `subagent`,
@@ -299,13 +346,16 @@ only when it is delivered, which for a task that ended as a turn was closing
 is after that turn's `classic.Stop`: read from there, a failure would arrive
 after the list had already dropped the task.
 
-Not measured: a monitor from start to end; a workflow that failed, was
-stopped, ended before its call answered, or was sent to the cloud (whether the
-turn's end lists the last is not known); and a command moved to the background
-with ctrl+b. In the desktop app the row these events draw was watched, but for
-a workflow; the events themselves were logged only headless. So a task
-stopped from the app's own panel was seen to leave the row at once, and which
-of the events above carried that stop is not known.
+Not measured: a monitor from start to end; a workflow sent to the cloud
+(whether the turn's end lists it is not known); a command moved to the
+background with ctrl+b; and two kinds of a workflow's agent. By the types, a
+stalled agent's retry raises no spawn of its own, so its card line can say
+`stopped` while the retry works, and a remote agent has no loop here, so its
+line would say it is at work until its run leaves the row. In the desktop app
+the row these events draw was watched, but for a workflow; the events
+themselves were logged only headless. So a task stopped from the app's own
+panel was seen to leave the row at once, and which of the events above carried
+that stop is not known.
 
 ## `plan.ts`, `tasks.ts` and `rows.ts` stay plain
 

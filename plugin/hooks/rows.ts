@@ -1,6 +1,6 @@
 import type { TextProps } from 'claude-code'
 
-import type { ActivityAgent, ActivityTask, PlanStep } from '../types'
+import type { ActivityAgent, ActivityTask, PlanStep, RunAgent } from '../types'
 
 // The cells a description or a next step needs before it is worth a place on the row.
 const MIN_TEXT = 12
@@ -234,6 +234,31 @@ export const taskName = (t: ActivityTask): Span[] =>
 export const taskTail = (t: ActivityTask, now: number): Span | undefined => {
   const end = taskEnd(t, now).trimStart()
   return end === '' ? undefined : [end, { ...taskStyle(t), tabular: true }]
+}
+
+// The card grows with every line, and a run can start hundreds of agents.
+const CREW_SHOWN = 6
+const CREW_ORDER = ['failed', 'running', 'stopped', 'done'] as const
+const CREW_MARK: Record<(typeof CREW_ORDER)[number], Span> = {
+  failed: ['✗', { color: 'error', mono: true }],
+  running: [MARK.in_progress, { color: 'claude', mono: true }],
+  stopped: ['✗', { dimColor: true, mono: true }],
+  done: ['✓', { color: 'success', mono: true }],
+}
+
+// A workflow's agents in the card: the name and the minutes of each line, and how many have none while it is folded.
+export const crewLines = (crew: readonly RunAgent[], isUnfolded: boolean, now: number): { lines: [name: Span[], tail: Span][]; more: number } => {
+  const state = (a: RunAgent) => a.outcome ?? 'running'
+  const sorted = CREW_ORDER.flatMap(s => crew.filter(a => state(a) === s))
+  const lines = (isUnfolded ? sorted : sorted.slice(0, CREW_SHOWN)).map((a): [Span[], Span] => {
+    const s = state(a)
+    const said = s === 'failed' || s === 'stopped' ? `${s} ` : ''
+    return [
+      [CREW_MARK[s], [` ${a.description}`, s === 'done' || s === 'stopped' ? DIM : {}]],
+      [`${said}${elapsed(a.endedAt ?? now, a.startTime)}`, { ...(s === 'failed' ? { color: 'error' } : DIM), tabular: true }],
+    ]
+  })
+  return { lines, more: Math.max(0, sorted.length - CREW_SHOWN) }
 }
 
 export const tasksRow = (list: readonly ActivityTask[], now: number, cols: number): Span[] =>

@@ -129,6 +129,10 @@ In the desktop app, hover a row for a card with its detail:
   latest progress summary. The cost is Claude Code's own estimate at list
   prices, not a bill.
 - **`tasks`**: every task with its minutes beside it and its command under it.
+  Under a workflow, its agents: `▶` at work, `✓` done, `✗` failed (in the error
+  color) or stopped, each with its minutes. Six show, a failed one first, then
+  the running ones; press `+4 more` for the rest and `show less` to fold them
+  again.
 
 **Open an agent from its card.** Press any line of an agent and the app shows
 its transcript, as picking it in the tasks list does, so your next prompt goes
@@ -153,7 +157,7 @@ back. If the app declines to switch, its reason appears as a toast.
 flowchart LR
     Plan["📋 plan<br/>update_plan, wrap_up<br/>turn.start"]
     Agents["🤖 agents<br/>agent.spawn, turn.complete<br/>every 30 s"]
-    Tasks["⏳ tasks<br/>Bash, Workflow, TaskStop<br/>session.append, classic.Stop"]
+    Tasks["⏳ tasks<br/>Bash, Workflow, TaskStop<br/>session.append, classic.Stop<br/>agent.spawn, turn.complete"]
     State[("session state<br/>in memory")]
     Render["ui.render · AbovePrompt"]
     Desk["🖥️ desktop<br/>rows and hover cards"]
@@ -177,13 +181,15 @@ unchanged. What each one does with what it sees:
 | `tool.call` (the desktop app's `update_plan`) | the call's arguments, after it ran: each step's text and status, or which steps to finish and which to start; and the clock, to note when a step became in progress | the plan kept in the session's state, and clears that mark; the call and its result pass through untouched |
 | `tool.call` (the desktop app's `wrap_up`) | only whether the call succeeded | marks every step done, which empties the plan row |
 | `tool.call` (`Bash`) | the call's result, after it ran: whether the command went to the background and, when it did, its task id, the command and its description; and the clock | adds the task to the list kept in the session's state; the call's result is untouched |
-| `tool.call` (`Workflow`) | the call's result, after it ran: whether a run started in this session and, when it did, its task id, its description and its name; and the clock | adds the workflow to the task list; the call's result is untouched |
+| `tool.call` (`Workflow`) | the call's result, after it ran: whether a run started in this session and, when it did, its task id, its run id, its description and its name; and the clock | adds the workflow to the task list, in place of the last try's task and agents when it resumes a run; the call's result is untouched |
 | `tool.call` (`TaskStop`) | the id of the task the call stopped, after it ran | drops that task from the list |
 | `session.append` (records on the message queue) | only a record the engine wrote, and of it only a background task's notice: the task's id and whether it completed or failed; and the clock | drops that task from the list, or marks it failed; the record is stored as it would be |
 | `classic.Stop` | the engine's list of background work still in flight as a main turn ends: each one's id, kind, description and command; and the clock | sets the task list right by it; the turn ends as it would |
+| `agent.spawn`, `turn.complete` (a workflow's agent) | the agent's id, its label in the script and the run it belongs to; as it ends, only whether it answered, was stopped or failed; and the clock | the list of workflow agents kept in the session's state, which a main turn's end clears of those that have ended and whose run is off the tasks row |
 | `agent.spawn`, `turn.complete`, the timer | the session's agent list: each agent's id, type, description, latest progress summary, status, start time, parent agent, model, context window, cost estimate, token count with its recent readings, and the time of its last request | the list of working agents kept in the session's state |
 | `ui.render` (`AbovePrompt`) | that state, the clock, the band's width, which surface it is drawn on, whether a turn is running, whether a survey holds the band and which transcript is on screen | draws the rows, with whatever another mod drew on this mod's row kept above them |
 | a press on an agent, or on `← main conversation`, in the agents card | nothing | asks the app to put that agent's transcript, or the main conversation, in the main view; shows the app's reason as a toast when it declines |
+| a press on `+4 more` or `show less` in the tasks card | nothing | which workflows show every agent, kept in the session's state |
 
 Everything it keeps lives in the session's state, in memory. Nothing is written
 to disk or to the per-plugin store, and nothing outlives the session.
@@ -205,8 +211,8 @@ to disk or to the per-plugin store, and nothing outlives the session.
 
 ### The agents row
 
-- **A workflow's agents are not shown.** The engine does not list them. The
-  workflow itself is on the tasks row.
+- **A workflow's agents are not on this row.** The engine does not list them.
+  They are in the tasks card, under their workflow, on the desktop only.
 - **`quiet` is a measurement, not a verdict.** It means the agent's loop has
   sent no request for that long while its token count stood still. A long
   build or test run reads `quiet` and is healthy, and one that hung reads the
@@ -229,10 +235,15 @@ to disk or to the per-plugin store, and nothing outlives the session.
   so one that starts and ends inside a single turn is never shown, and one
   that is shown has no minutes. A workflow sent to the cloud is not listed
   from its call.
-- **A monitor has not been run, and a workflow only once.** The tasks row was
-  measured and watched with commands and subagents. A workflow was measured in
-  one headless session, a run that completed; one that failed or was stopped
-  has not been seen. A monitor reaches the row only through the list a turn's
+- **A workflow's agents are the ones that have started.** Nothing tells the mod
+  how many a run will start, or its phases. An agent whose answer a resumed run
+  takes from the last try does not start again, so it is not listed. The engine
+  does not announce the retry of an agent that stalled, so one can read
+  `stopped` while its retry works. A press does not open one: the app opens
+  only the agents the engine lists.
+- **A monitor has not been run.** The tasks row was measured and watched with
+  commands and subagents, and with workflows that completed, failed and were
+  stopped measured. A monitor reaches the row only through the list a turn's
   end carries, by the engine's types.
 
 ### Every row
@@ -244,8 +255,10 @@ to disk or to the per-plugin store, and nothing outlives the session.
   also steps aside whenever the engine says a survey holds its place.
 - **Width is counted in terminal cells.** A CJK character counts as two. In the
   desktop app, whose font is proportional, the count is an estimate.
-- **Watched in the desktop app only.** In the terminal the rows are covered by
-  the tests and have not been watched in a real session.
+- **Watched mostly in the desktop app.** In a real terminal only the tasks row
+  has been watched, with a workflow on it; the agents row there is covered by
+  the tests. A workflow has not been watched on the desktop's row, nor its
+  agents in the card.
 
 ---
 
