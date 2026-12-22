@@ -59,7 +59,8 @@ says otherwise.
   alone, so what another mod drew beneath is not moved. The terminal has no
   card and no gap. The tests pin the gap, not the hovering: that was run with
   a real pointer on a page carrying the app's own card script (19.39161.7),
-  where rows without it lost the card and rows with it kept it.
+  where rows without it lost the card and rows with it kept it. Rows with it
+  have kept the card in the desktop app too, drawn there as a preview.
 - **Keep the buttons in the card.** A `Button` cannot sit inside the one
   `Text` a terminal row is, so the agents that open on a press are the card's
   head lines, on the desktop; the row marks the agent on screen by weight and
@@ -287,9 +288,11 @@ agents from its call with its start time, kept it through the turn's end and
 dropped it at its notice. Two more followed a workflow's agents, one through a
 stop and a resume, one through a failure and a resume: each agent kept with its
 outcome, the last try's task and agents gone once the resume was answered, and
-nothing left after the run. None of them has been watched in a card. No
-workflow on the row has been watched in the desktop app; in a terminal, see
-above.
+nothing left after the run.
+A workflow of nine agents, one of them failing, has been watched in the
+desktop app: on the tasks row with its minutes after the turn that started it
+had ended, and its agents in the card. A press on `+N more` there, a card too
+tall for the window, and a stopped or resumed run's card have not been.
 
 ## The plan source is not a documented interface
 
@@ -360,7 +363,7 @@ background with ctrl+b; and two kinds of a workflow's agent. By the types, a
 stalled agent's retry raises no spawn of its own, so its card line can say
 `stopped` while the retry works, and a remote agent has no loop here, so its
 line would say it is at work until its run leaves the row. In the desktop app
-the row these events draw was watched, but for a workflow; the events
+the row these events draw was watched; the events
 themselves were logged only headless. So a task stopped from the app's own
 panel was seen to leave the row at once, and which of the events above carried
 that stop is not known.
