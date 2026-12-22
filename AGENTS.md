@@ -60,7 +60,8 @@ says otherwise.
   card and no gap. The tests pin the gap, not the hovering: that was run with
   a real pointer on a page carrying the app's own card script (19.39161.7),
   where rows without it lost the card and rows with it kept it. Rows with it
-  have kept the card in the desktop app too, drawn there as a preview.
+  have kept the card in the desktop app too: the tasks row under the agents
+  row in 0.6.1 as installed, and under the plan row only as a preview.
 - **Keep the buttons in the card.** A `Button` cannot sit inside the one
   `Text` a terminal row is, so the agents that open on a press are the card's
   head lines, on the desktop; the row marks the agent on screen by weight and
@@ -291,8 +292,9 @@ outcome, the last try's task and agents gone once the resume was answered, and
 nothing left after the run.
 A workflow of nine agents, one of them failing, has been watched in the
 desktop app: on the tasks row with its minutes after the turn that started it
-had ended, and its agents in the card. A press on `+N more` there, a card too
-tall for the window, and a stopped or resumed run's card have not been.
+had ended, its agents in the card, and a press on `+N more` that unfolded all
+nine. A card too tall for the window and a stopped or resumed run's card have
+not been.
 
 ## The plan source is not a documented interface
 
