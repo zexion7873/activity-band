@@ -52,6 +52,14 @@ says otherwise.
 - **Keep each terminal row to one line.** Each row is one `Text` with
   `wrap="truncate-end"`; sibling Texts wrap into columns once the line
   overflows.
+- **Stand the desktop rows an `xs` gap apart.** The app opens a card one `xs`
+  gap above its keyed Box and opens a second card over the first. Rows with
+  less between them put that strip on the row above, whose card then covers
+  the one the pointer was on its way to. The gap is on a Box around the rows
+  alone, so what another mod drew beneath is not moved. The terminal has no
+  card and no gap. The tests pin the gap, not the hovering: that was run with
+  a real pointer on a page carrying the app's own card script (19.39161.7),
+  where rows without it lost the card and rows with it kept it.
 - **Keep the buttons in the card.** A `Button` cannot sit inside the one
   `Text` a terminal row is, so the agents that open on a press are the card's
   head lines, on the desktop; the row marks the agent on screen by weight and

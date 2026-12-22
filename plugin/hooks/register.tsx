@@ -244,94 +244,97 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column">
         {below}
-        {hasPlan && (
-          <Box key="plan" flexDirection="row" alignItems="center">
-            {planLine}
-            {/* The desktop pops an absolute hover reveal above its keyed Box as a bordered card, whatever the offsets. */}
-            <Box position="absolute" top={0} left={0} display="none" hover={{ display: 'flex' }} flexDirection="column">
-              {steps.map((s, i) => line(stepLine(s, isLive), { key: `${i}` }))}
+        {/* The app stands a card one xs gap above its row. With less between rows, the way into a card crosses the row above and opens that one's. */}
+        <Box flexDirection="column" rowGap="xs">
+          {hasPlan && (
+            <Box key="plan" flexDirection="row" alignItems="center">
+              {planLine}
+              {/* The desktop pops an absolute hover reveal above its keyed Box as a bordered card, whatever the offsets. */}
+              <Box position="absolute" top={0} left={0} display="none" hover={{ display: 'flex' }} flexDirection="column">
+                {steps.map((s, i) => line(stepLine(s, isLive), { key: `${i}` }))}
+              </Box>
             </Box>
-          </Box>
-        )}
-        {working.length > 0 && (
-          <Box key="agents" flexDirection="row" alignItems="center">
-            {agentsLine}
-            <Box position="absolute" top={0} left={0} display="none" hover={{ display: 'flex' }} flexDirection="column" rowGap="xs">
-              {viewed !== undefined && (
-                <Button key="view:main" plain dimColor onPress={() => show()}>
-                  ← main conversation
-                </Button>
-              )}
-              {nested(working).map(([a, depth]) => {
-                const summary = a.label.trim().replace(/\n[\s\S]*/, '')
-                const facts = agentFacts(a)
-                return (
-                  <Box key={a.id} flexDirection="column" paddingLeft={depth * 2}>
-                    {/* The desktop cuts a Button's label to one line at the card's edge, so the status and minutes stand beside it. */}
-                    <Box flexDirection="row" justifyContent="space-between" columnGap="sm">
-                      {/* A desktop Button does not shrink: straight in the row it takes the whole of it and pushes the minutes off the card. */}
-                      <Box minWidth={0}>
-                        <Button key={`view:${a.id}`} plain onPress={() => show(a.id)}>
-                          {one(described(a.description, a.id === viewed))}
+          )}
+          {working.length > 0 && (
+            <Box key="agents" flexDirection="row" alignItems="center">
+              {agentsLine}
+              <Box position="absolute" top={0} left={0} display="none" hover={{ display: 'flex' }} flexDirection="column" rowGap="xs">
+                {viewed !== undefined && (
+                  <Button key="view:main" plain dimColor onPress={() => show()}>
+                    ← main conversation
+                  </Button>
+                )}
+                {nested(working).map(([a, depth]) => {
+                  const summary = a.label.trim().replace(/\n[\s\S]*/, '')
+                  const facts = agentFacts(a)
+                  return (
+                    <Box key={a.id} flexDirection="column" paddingLeft={depth * 2}>
+                      {/* The desktop cuts a Button's label to one line at the card's edge, so the status and minutes stand beside it. */}
+                      <Box flexDirection="row" justifyContent="space-between" columnGap="sm">
+                        {/* A desktop Button does not shrink: straight in the row it takes the whole of it and pushes the minutes off the card. */}
+                        <Box minWidth={0}>
+                          <Button key={`view:${a.id}`} plain onPress={() => show(a.id)}>
+                            {one(described(a.description, a.id === viewed))}
+                          </Button>
+                        </Box>
+                        <Box flexShrink={0}>{one(agentTail(a, now))}</Box>
+                      </Box>
+                      {/* Buttons too: the desktop sets a plain Button's label in by more than any padding step, so only another starts under it. */}
+                      {facts !== '' && (
+                        <Button key={`view:${a.id}:facts`} plain dimColor onPress={() => show(a.id)}>
+                          {facts}
                         </Button>
-                      </Box>
-                      <Box flexShrink={0}>{one(agentTail(a, now))}</Box>
+                      )}
+                      {summary !== '' && summary !== a.description && (
+                        <Button key={`view:${a.id}:progress`} plain dimColor onPress={() => show(a.id)}>
+                          {clip(summary, CARD_COLS)}
+                        </Button>
+                      )}
                     </Box>
-                    {/* Buttons too: the desktop sets a plain Button's label in by more than any padding step, so only another starts under it. */}
-                    {facts !== '' && (
-                      <Button key={`view:${a.id}:facts`} plain dimColor onPress={() => show(a.id)}>
-                        {facts}
-                      </Button>
-                    )}
-                    {summary !== '' && summary !== a.description && (
-                      <Button key={`view:${a.id}:progress`} plain dimColor onPress={() => show(a.id)}>
-                        {clip(summary, CARD_COLS)}
-                      </Button>
-                    )}
-                  </Box>
-                )
-              })}
+                  )
+                })}
+              </Box>
             </Box>
-          </Box>
-        )}
-        {jobs.length > 0 && (
-          <Box key="tasks" flexDirection="row" alignItems="center">
-            {tasksLine}
-            <Box position="absolute" top={0} left={0} display="none" hover={{ display: 'flex' }} flexDirection="column" rowGap="xs">
-              {jobs.map(t => {
-                const tail = taskTail(t, now)
-                const { runId } = t
-                const isUnfolded = runId !== undefined && open.includes(runId)
-                const { lines, more } = crewLines(runId === undefined ? [] : runs.filter(a => a.runId === runId), isUnfolded, now)
-                return (
-                  <Box key={t.id} flexDirection="column">
-                    <Box flexDirection="row" justifyContent="space-between" columnGap="sm">
-                      {line(taskName(t), {})}
-                      {tail !== undefined && <Box flexShrink={0}>{one(tail)}</Box>}
-                    </Box>
-                    {t.command !== undefined && t.command !== t.description && (
-                      <Text dimColor mono>
-                        {clip(t.command, CARD_COLS)}
-                      </Text>
-                    )}
-                    {/* The name gives way at the card's edge; the minutes after it do not. */}
-                    {lines.map(([name, ran]) => (
-                      <Box flexDirection="row" columnGap="xs">
-                        {line(name, { wrap: 'truncate-end' })}
-                        <Box flexShrink={0}>{one(ran)}</Box>
+          )}
+          {jobs.length > 0 && (
+            <Box key="tasks" flexDirection="row" alignItems="center">
+              {tasksLine}
+              <Box position="absolute" top={0} left={0} display="none" hover={{ display: 'flex' }} flexDirection="column" rowGap="xs">
+                {jobs.map(t => {
+                  const tail = taskTail(t, now)
+                  const { runId } = t
+                  const isUnfolded = runId !== undefined && open.includes(runId)
+                  const { lines, more } = crewLines(runId === undefined ? [] : runs.filter(a => a.runId === runId), isUnfolded, now)
+                  return (
+                    <Box key={t.id} flexDirection="column">
+                      <Box flexDirection="row" justifyContent="space-between" columnGap="sm">
+                        {line(taskName(t), {})}
+                        {tail !== undefined && <Box flexShrink={0}>{one(tail)}</Box>}
                       </Box>
-                    ))}
-                    {runId !== undefined && more > 0 && (
-                      <Button key={`fold:${runId}`} plain dimColor onPress={() => fold(runId)}>
-                        {isUnfolded ? 'show less' : `+${more} more`}
-                      </Button>
-                    )}
-                  </Box>
-                )
-              })}
+                      {t.command !== undefined && t.command !== t.description && (
+                        <Text dimColor mono>
+                          {clip(t.command, CARD_COLS)}
+                        </Text>
+                      )}
+                      {/* The name gives way at the card's edge; the minutes after it do not. */}
+                      {lines.map(([name, ran]) => (
+                        <Box flexDirection="row" columnGap="xs">
+                          {line(name, { wrap: 'truncate-end' })}
+                          <Box flexShrink={0}>{one(ran)}</Box>
+                        </Box>
+                      ))}
+                      {runId !== undefined && more > 0 && (
+                        <Button key={`fold:${runId}`} plain dimColor onPress={() => fold(runId)}>
+                          {isUnfolded ? 'show less' : `+${more} more`}
+                        </Button>
+                      )}
+                    </Box>
+                  )
+                })}
+              </Box>
             </Box>
-          </Box>
-        )}
+          )}
+        </Box>
       </Box>
     )
   })
