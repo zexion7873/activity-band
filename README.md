@@ -257,8 +257,7 @@ to disk or to the per-plugin store, and nothing outlives the session.
   desktop app, whose font is proportional, the count is an estimate.
 - **Watched mostly in the desktop app.** In a real terminal only the tasks row
   has been watched, with a workflow on it; the agents row there is covered by
-  the tests. A workflow has not been watched on the desktop's row, nor its
-  agents in the card.
+  the tests. A stopped or resumed workflow has not been watched in either.
 
 ---
 

@@ -227,6 +227,25 @@ test('band draws what is beneath first, above its own rows', async ($, on) => {
   expect(drawn).toEqual({ terminal: [true, ['engine', 'Text']], desktop: [true, ['engine', 'Box']] })
 })
 
+test('desktop rows stand apart by the gap under a card, and the terminal rows do not', async ($, on) => {
+  mock.clock(on, { now: NOW })
+  // No render hook of the test's own, as in the test above: one would draw a Box of its own beneath.
+  on('tool.call', (_, e) => ({ result: (e as { tool: string }).tool === 'Bash' ? { backgroundTaskId: WATCH_ID } : {} }) as never)
+  await call($, UPDATE_PLAN, { items: PLAN })
+  await call($, 'Bash', WATCH)
+
+  const desktop = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const [beneath, rows, ...rest] = inside(await desktop.find({ type: 'Box' }))
+  // The app stands a card one `xs` gap above its row: with less between two rows, the way up crosses the row above and opens its card.
+  expect([tag(beneath), prop(rows, 'rowGap'), rest]).toEqual(['engine', 'xs', []])
+  expect(inside(rows).map(said).map(row => row.slice(0, 7))).toEqual(['plan   ', 'tasks  '])
+  await desktop.unmount()
+
+  const terminal = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect((await terminal.findAll({ type: 'Box' })).filter(box => box.props.rowGap !== undefined)).toEqual([])
+  await terminal.unmount()
+})
+
 test('band steps aside for a survey: none of its rows, and what is beneath as it was', async ($, on) => {
   mock.clock(on, { now: NOW })
   on('tool.call', () => ({ result: {} }))
