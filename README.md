@@ -111,7 +111,7 @@ One that failed or was stopped is counted while it stays.
 | Task | On the row |
 |------|------------|
 | A command Claude sent to the background | From the moment it went, by its description (its command when it has none), with the minutes since. |
-| A workflow Claude started | From the moment it started, by its description (its name when it has none), with its kind before it and the minutes since: `workflow: review the diff 4m`. |
+| A workflow Claude started | From the moment it started, by its description (its name when it has none or a blank one), with its kind before it and the minutes since: `workflow: review the diff 4m`. |
 | Any other kind, such as a monitor | From the end of the turn that started it, with its kind before it and no minutes: `monitor: tail the server log`. |
 | One that finished or was stopped | Leaves at once. |
 | One that failed | Stays for five minutes as `failed 3m`, in the error color and first on the row, the minutes being how long it ran. |

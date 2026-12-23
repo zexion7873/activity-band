@@ -185,9 +185,9 @@ says otherwise.
   it appear later.
 - **List a workflow from the call that started it.** A `Workflow` call that
   started a run in this session answers with the run's task id, and its
-  summary (its name when it has none) is the task. Left to the turn's end, it
-  would appear late, with no minutes, and not at all when it ended inside the
-  turn. One sent to the cloud is not listed from its call.
+  summary (its name when it has none, or a blank one) is the task. Left to the
+  turn's end, it would appear late, with no minutes, and not at all when it
+  ended inside the turn. One sent to the cloud is not listed from its call.
 - **List a workflow's agents under it in the card, and on no row.** Put
   together from each one's `agent.spawn`, whose `e.workflow.runId` is the run
   the `Workflow` call answered with, and its own `turn.complete`, whose

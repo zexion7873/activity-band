@@ -113,7 +113,7 @@ export const register: Register = on => {
           update($, tasks, prev =>
             startTask(
               prev,
-              { id: launched.taskId, type: 'workflow', description: launched.summary || launched.workflowName, runId: launched.runId },
+              { id: launched.taskId, type: 'workflow', description: launched.summary?.trim() || launched.workflowName, runId: launched.runId },
               now,
             ),
           ),

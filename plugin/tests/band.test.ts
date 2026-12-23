@@ -1383,6 +1383,20 @@ test('a workflow with no summary, or an empty one, is listed by its name', async
   expect(seen).toEqual([['tasks  1 workflow: two-agent-ok <1m'], ['tasks  1 workflow: two-agent-ok <1m']])
 })
 
+test('a workflow whose summary is only blank space is listed by its name', async ($, on) => {
+  mock.clock(on, { now: NOW })
+  let summary = ''
+  on('tool.call', () => ({ result: { ...LAUNCHED, summary } }) as never)
+  on('ui.render', ($, e) => $.ui.resolve(e).Box({}))
+  const seen: string[][] = []
+  for (const given of ['   ', '\n\t']) {
+    summary = given
+    await call($, 'Workflow', { script: 'export const meta = {}' })
+    seen.push(await rows($))
+  }
+  expect(seen).toEqual([['tasks  1 workflow: two-agent-ok <1m'], ['tasks  1 workflow: two-agent-ok <1m']])
+})
+
 test('a workflow call that was refused, errored or went to the cloud is no task', async ($, on) => {
   mock.clock(on, { now: NOW })
   const answers: Record<string, Record<string, unknown>> = {
