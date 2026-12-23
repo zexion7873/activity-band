@@ -238,6 +238,8 @@ test('desktop rows stand apart by the gap under a card, and the terminal rows do
   const [beneath, rows, ...rest] = inside(await desktop.find({ type: 'Box' }))
   // The app stands a card one `xs` gap above its row: with less between two rows, the way up crosses the row above and opens its card.
   expect([tag(beneath), prop(rows, 'rowGap'), rest]).toEqual(['engine', 'xs', []])
+  // A gap on the outer Box would move what another mod drew beneath.
+  expect([(await desktop.find({ type: 'Box' }))?.props.rowGap, prop(rows, 'flexDirection')]).toEqual([undefined, 'column'])
   expect(inside(rows).map(said).map(row => row.slice(0, 7))).toEqual(['plan   ', 'tasks  '])
   await desktop.unmount()
 
@@ -1162,6 +1164,10 @@ test('a background command with no description is listed by its command, on one 
   shells(on)
   await call($, 'Bash', { command: 'npm test \\\n  --watch', run_in_background: true })
   expect(await rows($)).toEqual(['tasks  1 npm test \\ --watch <1m'])
+  // In the card too: it is what the task is listed by, so it is not said again under it.
+  expect(await under($, 'b:npm test \\\n  --watch')).toEqual([])
+  await call($, 'Bash', { command: 'npm run dev \\\n  --open', description: 'serve the app', run_in_background: true })
+  expect(await under($, 'b:npm run dev \\\n  --open')).toEqual(['npm run dev \\ --open'])
 })
 
 test('a background command that was refused is no task', async ($, on) => {
@@ -1396,6 +1402,26 @@ test('a workflow call that was refused, errored or went to the cloud is no task'
   expect(seen).toEqual({ refused: [], errored: [], remote: [] })
 })
 
+test("a subagent's workflow is on the tasks row too", async ($, on) => {
+  mock.clock(on, { now: NOW })
+  workflows(on)
+  await call($, 'Workflow', { script: 'export const meta = {}', agentId: 'a1' })
+  expect(await rows($)).toEqual(['tasks  1 workflow: Run two haiku agents in parallel, each replying ok <1m'])
+})
+
+test('a workflow whose call waited three minutes to start counts from its start', async ($, on) => {
+  const clock = mock.clock(on, { now: NOW })
+  on('tool.call', async () => {
+    await clock.advance(180_000)
+    return { result: LAUNCHED } as never
+  })
+  on('ui.render', ($, e) => $.ui.resolve(e).Box({}))
+  await call($, 'Workflow', { script: 'export const meta = {}' })
+  expect(await rows($)).toEqual(['tasks  1 workflow: Run two haiku agents in parallel, each replying ok <1m'])
+  await clock.advance(60_000)
+  expect(await rows($)).toEqual(['tasks  1 workflow: Run two haiku agents in parallel, each replying ok 1m'])
+})
+
 // A workflow agent's spawn as a headless 2.1.353 session raised it; the engine answers with the id its turn's end carries.
 const crewSpawn = (description: string, agentIndex: number, runId = LAUNCHED.runId) =>
   ({
@@ -1459,6 +1485,74 @@ test("a workflow's agents are in its card, each with its minutes and how it ende
   }
 })
 
+test("a workflow's call and its agents' spawns answer what the engine answered", async ($, on) => {
+  mock.clock(on, { now: NOW })
+  crews(on)
+  expect(await $.agent.spawn(crewSpawn('review:code', 1))).toEqual({ agentId: 'a:review:code', model: 'm' })
+  expect(await call($, 'Workflow', { script: 'export const meta = {}' })).toEqual({ result: LAUNCHED })
+})
+
+test("a workflow's agent is one line in the card, its name cut before its minutes, in no keyed Box", async ($, on) => {
+  mock.clock(on, { now: NOW })
+  crews(on)
+  await $.agent.spawn(crewSpawn('review\n  the code', 1))
+  await call($, 'Workflow', { script: 'export const meta = {}' })
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const [, line, ...rest] = inside(await ui.find({ type: 'Box', key: 'wis80ie1y' }))
+  expect([tag(line), prop(line, 'flexDirection'), prop(line, 'columnGap'), rest]).toEqual(['Box', 'row', 'xs', []])
+  expect(inside(line).map(node => [tag(node), prop(node, 'wrap'), prop(node, 'flexShrink'), said(node)])).toEqual([
+    ['Text', 'truncate-end', undefined, '▶ review the code'],
+    ['Box', undefined, 0, '<1m'],
+  ])
+  // The app finds an open card again by counting the keyed Boxes: one more for an agent would shift the count.
+  expect((await ui.findAll({ type: 'Box' })).map(b => b.props.key).filter(key => key !== undefined)).toEqual(['tasks', 'wis80ie1y'])
+  await ui.unmount()
+})
+
+test("a workflow's agent whose spawn was refused is not in the card", async ($, on) => {
+  mock.clock(on, { now: NOW })
+  workflows(on)
+  on('agent.spawn', () => ({ deny: 'no' }))
+  await $.agent.spawn(crewSpawn('review:code', 1))
+  await call($, 'Workflow', { script: 'export const meta = {}' })
+  expect(await under($, 'wis80ie1y')).toEqual([])
+})
+
+test("a workflow's agent whose model refused has failed", async ($, on) => {
+  mock.clock(on, { now: NOW })
+  crews(on)
+  await $.agent.spawn(crewSpawn('review:code', 1))
+  await call($, 'Workflow', { script: 'export const meta = {}' })
+  await $.turn.complete({ ...ended('a:review:code', 'error'), reason: 'refusal', refusal: { category: null, explanation: null } })
+  expect(await under($, 'wis80ie1y')).toEqual(['✗ review:codefailed <1m'])
+})
+
+test("a failed workflow keeps its agents in the card through the turn's end", async ($, on) => {
+  const clock = mock.clock(on, { now: NOW })
+  crews(on)
+  await $.agent.spawn(crewSpawn('bad-model', 1))
+  await call($, 'Workflow', { script: 'export const meta = {}' })
+  await clock.advance(120_000)
+  await $.turn.complete(ended('a:bad-model', 'error'))
+  await queue($, notice('wis80ie1y', 'failed'))
+  await $.classic.Stop({ stop_hook_active: false, background_tasks: [] })
+  expect(await under($, 'wis80ie1y')).toEqual(['✗ bad-modelfailed 2m'])
+})
+
+test('a workflow that starts leaves the agents of another in the card', async ($, on) => {
+  const clock = mock.clock(on, { now: NOW })
+  const answers = [LAUNCHED, { ...LAUNCHED, taskId: 'w2', runId: 'wf_other' }]
+  on('tool.call', () => ({ result: answers.shift() }) as never)
+  on('agent.spawn', (_, e) => ({ agentId: `a:${e.description}`, model: 'm' }))
+  on('ui.render', ($, e) => $.ui.resolve(e).Box({}))
+  await $.agent.spawn(crewSpawn('review:code', 1))
+  await call($, 'Workflow', { script: 'export const meta = {}' })
+  await clock.advance(60_000)
+  await call($, 'Workflow', { script: 'export const meta = {}' })
+  expect([await under($, 'wis80ie1y'), await under($, 'w2')]).toEqual([['▶ review:code1m'], []])
+})
+
 test("a turn's end lets go of the agents of a run that is off the row", async ($, on) => {
   mock.clock(on, { now: NOW })
   crews(on)
@@ -1469,6 +1563,28 @@ test("a turn's end lets go of the agents of a run that is off the row", async ($
   await $.classic.Stop({ stop_hook_active: false, background_tasks: [] })
   await call($, 'Workflow', { script: 'export const meta = {}' })
   expect(await under($, 'wis80ie1y')).toEqual([])
+})
+
+test("a turn's end that drops one run of two lets go of that run's agents alone", async ($, on) => {
+  mock.clock(on, { now: NOW })
+  const other = { ...LAUNCHED, taskId: 'w2', runId: 'wf_other' }
+  const answers = [LAUNCHED, other, LAUNCHED]
+  on('tool.call', () => ({ result: answers.shift() }) as never)
+  on('agent.spawn', (_, e) => ({ agentId: `a:${e.description}`, model: 'm' }))
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  on('classic.Stop', () => ({}))
+  on('ui.render', ($, e) => $.ui.resolve(e).Box({}))
+  await $.agent.spawn(crewSpawn('review:code', 1))
+  await call($, 'Workflow', { script: 'export const meta = {}' })
+  await $.agent.spawn(crewSpawn('verify', 1, 'wf_other'))
+  await call($, 'Workflow', { script: 'export const meta = {}' })
+  await $.turn.complete(ended('a:review:code', 'answer'))
+  await $.turn.complete(ended('a:verify', 'answer'))
+
+  // No notice came for the first run: the turn's end is what takes it off the row.
+  await $.classic.Stop({ stop_hook_active: false, background_tasks: [{ ...RUNNING, id: 'w2' }] })
+  await call($, 'Workflow', { script: 'export const meta = {}' })
+  expect([await under($, 'wis80ie1y'), await under($, 'w2')]).toEqual([[], ['✓ verify<1m']])
 })
 
 // A resumed run keeps its id and gets a new task; an agent it runs again can keep the id it had.
@@ -1560,6 +1676,27 @@ test('the card gives a workflow six agents at most: the failed, then the running
     ['success', true],
     ['success', true],
   ])
+  expect(lines.map(([name]) => name[0]?.[1])).toEqual([
+    { color: 'error', mono: true },
+    { color: 'claude', mono: true },
+    { color: 'claude', mono: true },
+    { dimColor: true, mono: true },
+    { color: 'success', mono: true },
+    { color: 'success', mono: true },
+  ])
+  const dim = { dimColor: true, tabular: true }
+  expect(lines.map(([, tail]) => tail[1])).toEqual([{ color: 'error', tabular: true }, dim, dim, dim, dim, dim])
+})
+
+test('the card folds the seventh agent of a workflow, and draws no count for six', async ($, on) => {
+  mock.clock(on, { now: NOW })
+  crews(on)
+  await call($, 'Workflow', { script: 'export const meta = {}' })
+  for (let i = 1; i <= 6; i += 1) await $.agent.spawn(crewSpawn(`audit:${i}`, i))
+  const six = ['▶ audit:1<1m', '▶ audit:2<1m', '▶ audit:3<1m', '▶ audit:4<1m', '▶ audit:5<1m', '▶ audit:6<1m']
+  expect(await under($, 'wis80ie1y')).toEqual(six)
+  await $.agent.spawn(crewSpawn('audit:7', 7))
+  expect(await under($, 'wis80ie1y')).toEqual([...six, '+1 more'])
 })
 
 test("a press on the card's count shows every agent of that workflow alone, and another folds them again", async ($, on) => {
@@ -1580,11 +1717,19 @@ test("a press on the card's count shows every agent of that workflow alone, and 
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
   // A press on an agent could open nothing, so the count is the one Button in the card.
   expect((await ui.findAll({ type: 'Button' })).map(b => b.text)).toEqual(['+2 more', '+2 more'])
+  expect((await ui.findAll({ type: 'Button' })).map(b => [b.props.plain, b.props.dimColor])).toEqual([[true, true], [true, true]])
   expect([await ends('wis80ie1y'), await ends('w2')]).toEqual([folded, folded])
   await $.ui.press({ plugin: 'activity-band', key: `fold:${LAUNCHED.runId}` })
   expect([await ends('wis80ie1y'), await ends('w2')]).toEqual([[9, '▶ audit:8<1m', 'show less'], folded])
   await $.ui.press({ plugin: 'activity-band', key: `fold:${LAUNCHED.runId}` })
   expect([await ends('wis80ie1y'), await ends('w2')]).toEqual([folded, folded])
+  // With both unfolded, a press on one leaves the other as it is.
+  const shown = [9, '▶ audit:8<1m', 'show less']
+  await $.ui.press({ plugin: 'activity-band', key: `fold:${LAUNCHED.runId}` })
+  await $.ui.press({ plugin: 'activity-band', key: 'fold:wf_other' })
+  expect([await ends('wis80ie1y'), await ends('w2')]).toEqual([shown, shown])
+  await $.ui.press({ plugin: 'activity-band', key: `fold:${LAUNCHED.runId}` })
+  expect([await ends('wis80ie1y'), await ends('w2')]).toEqual([folded, shown])
   await ui.unmount()
 })
 

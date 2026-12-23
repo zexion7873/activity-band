@@ -200,7 +200,8 @@ says otherwise.
   list needs no cap (read from the app's bundle).
 - **Key no Box for one of these agents.** The desktop app numbers the keyed
   Boxes to find an open card again after a redraw, and an agent starting would
-  shift the count under the pointer. No test.
+  shift the count under the pointer. The test pins that none is keyed, not the
+  app's count.
 - **Let go of a run's agents once the run is off the row, but for one at
   work.** Done as a main turn ends; until then an ended agent stays in the
   card. A run's first agents start before its call answers, and a subagent in
